@@ -1,0 +1,14 @@
+http://localhost, http://127.0.0.1 {
+	reverse_proxy 127.0.0.1:8080
+}
+
+zynclick.online, www.zynclick.online {
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	tls internal
+
+	reverse_proxy 127.0.0.1:8080 {
+		header_up Host localhost
+		header_up X-Forwarded-Proto https
+	}
+}

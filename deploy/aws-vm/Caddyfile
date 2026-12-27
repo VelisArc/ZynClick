@@ -1,0 +1,24 @@
+{
+	email {$LETSENCRYPT_EMAIL}
+}
+
+{$PUBLIC_HOSTS} {
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	header Access-Control-Allow-Origin "https://zynclick.online"
+	header Access-Control-Allow-Methods "GET, POST, PUT, PATCH, DELETE, OPTIONS"
+	header Access-Control-Allow-Headers "Content-Type, Authorization, X-Requested-With"
+	header Access-Control-Allow-Credentials "true"
+
+	# Handle CORS preflight
+	@options method OPTIONS
+	handle @options {
+		header Access-Control-Max-Age "86400"
+		respond 204
+	}
+
+	reverse_proxy ubuntu-app:80 {
+		header_up Host localhost
+		header_up X-Forwarded-Proto https
+	}
+}

@@ -1,0 +1,148 @@
+/* Global Industry Standard CSS for Auth & Policy Pages */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+:root {
+  --ap-primary: #2563eb;
+  --ap-bg: #f8fafc;
+  --ap-card-bg: #ffffff;
+  --ap-text: #0f172a;
+  --ap-muted: #64748b;
+  --ap-border: #e2e8f0;
+}
+
+body[data-page='login'],
+body[data-page='signup'],
+body[data-page='policy'] {
+  font-family: 'Inter', system-ui, sans-serif !important;
+  background-color: var(--ap-bg) !important;
+}
+
+/* Authentication Layout */
+body[data-page='login'] .auth-layout,
+body[data-page='signup'] .auth-layout {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  min-height: 80vh !important;
+  padding: 4rem 1rem !important;
+  max-width: 1200px !important;
+  margin: 0 auto !important;
+}
+
+@media (min-width: 768px) {
+  body[data-page='login'] .auth-layout,
+  body[data-page='signup'] .auth-layout {
+    flex-direction: row !important;
+    align-items: flex-start !important;
+    gap: 4rem !important;
+  }
+}
+
+body[data-page='login'] .auth-card,
+body[data-page='signup'] .auth-card,
+body[data-page='login'] .info-card,
+body[data-page='signup'] .info-card {
+  background-color: var(--ap-card-bg) !important;
+  border-radius: 1rem !important;
+  box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1) !important;
+  padding: 2.5rem !important;
+  width: 100% !important;
+  max-width: 480px !important;
+  border: 1px solid var(--ap-border) !important;
+  position: relative !important;
+  margin: 0 !important;
+}
+body[data-page='login'] .auth-card::before,
+body[data-page='signup'] .auth-card::before,
+body[data-page='login'] .auth-card::after,
+body[data-page='signup'] .auth-card::after {
+    display: none !important;
+}
+
+body[data-page='login'] h1,
+body[data-page='signup'] h1,
+body[data-page='login'] .info-card h2,
+body[data-page='signup'] .info-card h2 {
+  font-size: 1.875rem !important;
+  font-weight: 700 !important;
+  color: var(--ap-text) !important;
+  margin-top: 0 !important;
+  margin-bottom: 0.5rem !important;
+  border: none !important;
+}
+
+/* Policy Pages Layout */
+body[data-page='policy'] .dashboard-page {
+  max-width: 800px !important;
+  margin: 0 auto !important;
+  padding: 4rem 1.5rem !important;
+}
+
+body[data-page='policy'] .panel {
+  background-color: var(--ap-card-bg) !important;
+  border-radius: 1rem !important;
+  box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.05) !important;
+  padding: 2.5rem !important;
+  margin-bottom: 2rem !important;
+  border: 1px solid var(--ap-border) !important;
+}
+
+body[data-page='policy'] h1 {
+  font-size: 2.5rem !important;
+  font-weight: 800 !important;
+  color: var(--ap-text) !important;
+  margin-bottom: 0.5rem !important;
+  border: none !important;
+  padding-bottom: 0 !important;
+}
+
+body[data-page='policy'] h2 {
+  font-size: 1.5rem !important;
+  font-weight: 700 !important;
+  color: var(--ap-text) !important;
+  margin-top: 2rem !important;
+  margin-bottom: 1rem !important;
+  border-bottom: 1px solid var(--ap-border) !important;
+  padding-bottom: 0.5rem !important;
+}
+
+body[data-page='policy'] p,
+body[data-page='policy'] li {
+  color: var(--ap-text) !important;
+  font-size: 1.05rem !important;
+  line-height: 1.7 !important;
+}
+
+body[data-page='policy'] .card {
+  background-color: var(--ap-bg) !important;
+  border: 1px solid var(--ap-border) !important;
+  border-radius: 0.75rem !important;
+  padding: 1.5rem !important;
+  box-shadow: none !important;
+}
+
+body[data-page='policy'] .card h3 {
+    margin-top: 0 !important;
+    font-size: 1.15rem !important;
+}
+
+body[data-page='policy'] a,
+body[data-page='login'] a,
+body[data-page='signup'] a {
+    color: var(--ap-primary) !important;
+    text-decoration: none !important;
+}
+body[data-page='policy'] a:hover,
+body[data-page='login'] a:hover,
+body[data-page='signup'] a:hover {
+    text-decoration: underline !important;
+}
+
+body[data-page='policy'] .site-header,
+body[data-page='login'] .site-header,
+body[data-page='signup'] .site-header {
+    background: #fff !important;
+    border-bottom: 1px solid var(--ap-border) !important;
+    box-shadow: none !important;
+}

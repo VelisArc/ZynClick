@@ -1,0 +1,12 @@
+# API proxy rules - route /api/* requests to the AWS backend
+/api/*  https://api.zynclick.online/api/:splat  200
+/serve-ad  https://api.zynclick.online/serve-ad  200
+/click  https://api.zynclick.online/click  200
+/impression  https://api.zynclick.online/impression  200
+/ad-feed  https://api.zynclick.online/ad-feed  200
+/ad.js  https://api.zynclick.online/ad.js  200
+/ads.js  https://api.zynclick.online/ads.js  200
+/delivery.js  https://api.zynclick.online/delivery.js  200
+/ads-sdk.js  https://api.zynclick.online/ads-sdk.js  200
+/uploads/*  https://api.zynclick.online/uploads/:splat  200
+/health  https://api.zynclick.online/health  200

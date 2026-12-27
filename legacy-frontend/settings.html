@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; img-src 'self' data: blob: https:; script-src 'self' https://static.cloudflareinsights.com https://www.zynclick.online; style-src 'self' 'unsafe-inline' https://www.zynclick.online https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firebasestorage.googleapis.com https://firestore.googleapis.com https://www.googleapis.com; form-action 'self'">
+    <meta name="description" content="Manage your account settings and preferences.">
+    <title>ZynClick Network | Settings</title>
+    <script src="/app-shell-boot.js?v=20260312r2"></script>
+    <link rel="stylesheet" href="/styles.css?v=20260318r70">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/zynclick-mark.png?v=20260313r15" type="image/png">
+  <link rel="apple-touch-icon" href="/zynclick-mark.png?v=20260313r15">
+  <link rel="manifest" href="/site.webmanifest?v=20260313r15">
+</head>
+
+<body data-page="settings">
+    <header class="site-header">
+        <div class="container nav-wrap">
+            <a class="brand" href="publisher-dashboard.html">ZynClick Network</a>
+            <nav class="nav-links">
+                <a href="publisher-dashboard.html"><span class="nav-pill">DB</span>Dashboard</a>
+                <a href="websites.html"><span class="nav-pill">WS</span>Websites</a>
+                <a href="inventory.html"><span class="nav-pill">IV</span>Inventory</a>
+                <a href="ad-units.html"><span class="nav-pill">CP</span>Campaigns</a>
+                <a href="reports.html"><span class="nav-pill">RP</span>Reports</a>
+                <a href="payments.html"><span class="nav-pill">PY</span>Payments</a>
+                <a href="settings.html" class="active"><span class="nav-pill">ST</span>Settings</a>
+                <a href="workflow-center.html"><span class="nav-pill">WF</span>Workflows</a>
+                <a href="workflows/error-center.html"><span class="nav-pill">ER</span>Errors</a>
+                <button id="logoutBtn" class="link-btn" type="button">Logout</button>
+            </nav>
+        </div>
+    </header>
+
+    <main class="container dashboard-page">
+        <section class="panel workspace-toolbar" data-workspace-tabs>
+            <div class="workspace-tab-list">
+                <button type="button" class="workspace-tab active" data-workspace-tab-target="profile">Profile</button>
+                <button type="button" class="workspace-tab" data-workspace-tab-target="security">Security</button>
+                <button type="button" class="workspace-tab" data-workspace-tab-target="compliance">Compliance</button>
+                <button type="button" class="workspace-tab" data-workspace-tab-target="policies">Policies</button>
+                <button type="button" class="workspace-tab" data-workspace-tab-target="danger">Danger Zone</button>
+            </div>
+            <p class="workspace-toolbar-note">Keep core account actions on this page and open long policy details only when needed.</p>
+        </section>
+
+        <section class="service-grid two-col" data-workspace-panel="profile">
+            <article class="panel">
+                <h3>Account Center</h3>
+                <p class="muted">Use this profile workspace for identity, website links, and session actions. Logout is managed here instead of the primary navigation.</p>
+                <div class="action-column">
+                    <button id="settingsLogoutBtn" type="button" class="btn btn-dark">Logout</button>
+                    <button id="logoutAllBtn" type="button" class="btn btn-light">Logout All Sessions</button>
+                    <a href="workflows/security-activity.html" class="btn btn-light">Open Security Activity</a>
+                </div>
+            </article>
+
+            <article class="panel">
+                <h3>Personal Information</h3>
+                <form id="profileForm" class="form-stack">
+                    <label>Full Name
+                        <input name="name" type="text" id="settingsName">
+                    </label>
+                    <label>Email Address
+                        <input name="email" type="email" id="settingsEmail" disabled>
+                    </label>
+                    <button type="submit" class="btn btn-dark">Update Profile</button>
+                </form>
+            </article>
+
+            <article class="panel">
+                <h3>Site Verification</h3>
+                <p class="muted">Verify ownership of your connected domains.</p>
+                <div id="domainsList">
+                    <p>Loading domains...</p>
+                </div>
+            </article>
+
+            <article class="panel" id="supportTicketSection">
+                <h3>Support Ticket Desk</h3>
+                <p class="muted">Describe your problem clearly and attach one image, GIF, or video if it helps explain the issue.</p>
+                <form id="supportTicketForm" class="form-stack">
+                    <label>Subject
+                        <input name="subject" type="text" maxlength="140" placeholder="Example: Payment not reflecting in wallet" required>
+                    </label>
+                    <label>Category
+                        <select name="category" required>
+                            <option value="GENERAL">General</option>
+                            <option value="TECHNICAL">Technical</option>
+                            <option value="CAMPAIGN">Campaign</option>
+                            <option value="PAYMENT">Payment</option>
+                            <option value="POLICY">Policy</option>
+                            <option value="ACCOUNT">Account</option>
+                        </select>
+                    </label>
+                    <label>Priority
+                        <select name="priority" required>
+                            <option value="LOW">Low</option>
+                            <option value="MEDIUM" selected>Medium</option>
+                            <option value="HIGH">High</option>
+                            <option value="URGENT">Urgent</option>
+                        </select>
+                    </label>
+                    <label>Problem Details
+                        <textarea name="message" rows="6" maxlength="4000" placeholder="Explain the issue, what you expected, and what happened instead." required></textarea>
+                    </label>
+                    <label>Attach Image / GIF / Video
+                        <input id="supportTicketAttachment" name="attachment" type="file" accept="image/*,video/mp4,video/webm,image/gif">
+                    </label>
+                    <button type="submit" class="btn btn-dark">Submit Ticket</button>
+                </form>
+                <p id="supportTicketMessage" class="subtle mt-1"></p>
+            </article>
+
+            <article class="panel">
+                <h3>Ticket History</h3>
+                <p class="muted">Track review status, admin notes, and attachment history here.</p>
+                <div id="supportTicketList">
+                    <div class="payment-method-card">
+                        <p class="muted">Loading support tickets...</p>
+                    </div>
+                </div>
+            </article>
+        </section>
+
+        <section class="service-grid two-col" data-workspace-panel="security" hidden>
+            <article class="panel">
+                <h3>Password Security</h3>
+                <p class="muted">Password login is managed by Firebase. Use reset link for password changes.</p>
+                <div class="action-row">
+                    <button id="firebaseSettingsResetBtn" type="button" class="btn btn-dark">Send Firebase Reset Link</button>
+                </div>
+            </article>
+
+            <article class="panel">
+                <h3>Two-Step Security</h3>
+                <p class="muted">When enabled, login requires Email + Password + Login API Key. A fresh key is issued when you enable or rotate this security layer.</p>
+                <form id="security2faForm" class="form-stack">
+                    <label class="check-row">
+                        <input type="checkbox" id="apiKey2faEnabled" name="api_key_2fa_enabled">
+                        <span>Require a login API key during sign-in (recommended for admin and production accounts).</span>
+                    </label>
+                    <button type="submit" class="btn btn-dark">Save Security Settings</button>
+                </form>
+                <div id="securityApiKeyStatus" class="payment-method-card mt-1">
+                    <p class="muted">Login API key status is loading...</p>
+                </div>
+                <div class="action-row mt-1">
+                    <button id="rotateLoginApiKeyBtn" type="button" class="btn btn-light">Rotate Login API Key</button>
+                </div>
+                <p class="subtle mt-1">If password is lost, use Firebase reset link first. If API key is lost, open Password Help and rotate the key after password verification.</p>
+            </article>
+        </section>
+
+        <section class="service-grid two-col" data-workspace-panel="compliance" hidden>
+            <article class="panel">
+                <h3>Compliance Agreement Controls</h3>
+                <p class="muted">Set your privacy, consent, and data-use posture using agreement-style controls aligned with common industry workflows.</p>
+                <form id="complianceForm" class="form-stack">
+                    <label>Personalization Basis
+                        <select id="cookiePersonalizationOptIn" name="cookie_personalization_opt_in">
+                            <option value="false">Contextual delivery only</option>
+                            <option value="true">Consent-based personalization enabled</option>
+                        </select>
+                    </label>
+                    <label>EU Consent Posture
+                        <select id="gdprConsent" name="gdpr_consent">
+                            <option value="false">Standard global agreement mode</option>
+                            <option value="true">EU/EEA consent mode active</option>
+                        </select>
+                    </label>
+                    <label>California Consumer Choice
+                        <select id="ccpaDoNotSell" name="ccpa_do_not_sell">
+                            <option value="false">Standard data-sharing mode</option>
+                            <option value="true">Do Not Sell / Share mode active</option>
+                        </select>
+                    </label>
+                    <button type="submit" class="btn btn-dark">Accept, Verify, and Scan</button>
+                </form>
+            </article>
+        </section>
+
+        <section id="complianceAgreementScanner" class="website-verification-scanner hidden" aria-hidden="true">
+            <div class="website-verification-scanner-backdrop" data-action="close-compliance-scanner"></div>
+            <div class="website-verification-scanner-shell" role="dialog" aria-modal="true" aria-labelledby="complianceAgreementScannerTitle">
+                <header class="website-verification-scanner-head">
+                    <div>
+                        <p class="eyebrow">Compliance Agreement Scanner</p>
+                        <h3 id="complianceAgreementScannerTitle">Agreement acceptance and verification</h3>
+                        <p id="complianceAgreementScannerSubtitle" class="muted">Agreement controls save honge, verify honge, aur phir live compliance scan green/red status ke saath dikhaya jayega.</p>
+                    </div>
+                    <div class="action-row">
+                        <button id="complianceAgreementScannerDoneBtn" class="btn btn-dark" type="button" disabled>Done</button>
+                    </div>
+                </header>
+                <div class="website-verification-scanner-body">
+                    <section class="website-verification-scanner-stage">
+                        <div class="website-verification-scanner-progress">
+                            <div class="website-verification-scanner-progress-copy">
+                                <strong id="complianceAgreementScannerProgressLabel">Preparing compliance scan...</strong>
+                                <span id="complianceAgreementScannerProgressMeta">0 / 0 checks completed</span>
+                            </div>
+                            <div class="website-verification-scanner-progress-track" aria-hidden="true">
+                                <span id="complianceAgreementScannerProgressFill" class="website-verification-scanner-progress-fill"></span>
+                            </div>
+                        </div>
+                        <div id="complianceAgreementScannerItems" class="website-verification-scanner-items" aria-live="polite"></div>
+                    </section>
+                    <aside class="website-verification-scanner-side">
+                        <div class="website-verification-scanner-stat-grid">
+                            <article class="website-verification-scanner-stat">
+                                <span>Mode</span>
+                                <strong id="complianceAgreementScannerMode">Compliance Scan</strong>
+                            </article>
+                            <article class="website-verification-scanner-stat">
+                                <span>Verified</span>
+                                <strong id="complianceAgreementScannerConnected">0</strong>
+                            </article>
+                            <article class="website-verification-scanner-stat">
+                                <span>Incomplete</span>
+                                <strong id="complianceAgreementScannerMissing">0</strong>
+                            </article>
+                            <article class="website-verification-scanner-stat">
+                                <span>Account</span>
+                                <strong id="complianceAgreementScannerAccount">-</strong>
+                            </article>
+                        </div>
+                        <div class="website-verification-scanner-console">
+                            <div class="website-verification-scanner-console-head">
+                                <strong>Live compliance stream</strong>
+                                <span id="complianceAgreementScannerConsoleState">Waiting</span>
+                            </div>
+                            <div id="complianceAgreementScannerStream" class="website-verification-scanner-stream" aria-live="polite"></div>
+                        </div>
+                    </aside>
+                </div>
+            </div>
+        </section>
+
+        <section class="service-grid two-col" data-workspace-panel="policies" hidden>
+            <article class="panel">
+                <h3>Essential Policies</h3>
+                <p class="muted">Keep only the core policies here. Use the full policy center for the extended compliance library.</p>
+                <div class="action-column">
+                    <a href="workflows/policy-center.html" class="btn btn-light" target="_blank" rel="noopener">Open Full Policy Center</a>
+                    <a href="workflows/terms-of-service.html" class="btn btn-light" target="_blank" rel="noopener">Terms of Service</a>
+                    <a href="workflows/privacy-policy.html" class="btn btn-light" target="_blank" rel="noopener">Privacy Policy</a>
+                    <a href="workflows/publisher-policy.html" class="btn btn-light" target="_blank" rel="noopener">Publisher Policy</a>
+                    <a href="workflows/advertiser-policy.html" class="btn btn-light" target="_blank" rel="noopener">Advertiser Policy</a>
+                    <a href="workflows/payment-policy.html" class="btn btn-light" target="_blank" rel="noopener">Payment Policy</a>
+                    <a href="security-policy.html" class="btn btn-light" target="_blank" rel="noopener">Security Policy</a>
+                    <a href="workflows/cookie-policy.html" class="btn btn-light" target="_blank" rel="noopener">Cookie Policy</a>
+                </div>
+            </article>
+
+            <article class="panel">
+                <h3>Secondary References</h3>
+                <p class="muted">Use these only when an issue, audit, or workflow specifically asks for them.</p>
+                <div class="action-column">
+                    <a href="ad-content-policy.html" class="btn btn-light" target="_blank" rel="noopener">Ad Content Policy</a>
+                    <a href="ad-delivery-policy.html" class="btn btn-light" target="_blank" rel="noopener">Ad Delivery Policy</a>
+                    <a href="workflows/anti-fraud-policy.html" class="btn btn-light" target="_blank" rel="noopener">Anti-Fraud Policy</a>
+                    <a href="acceptable-use-policy.html" class="btn btn-light" target="_blank" rel="noopener">Acceptable Use Policy</a>
+                    <a href="refund-policy.html" class="btn btn-light" target="_blank" rel="noopener">Refund Policy</a>
+                    <a href="compliance-policy.html" class="btn btn-light" target="_blank" rel="noopener">Global Compliance Policy</a>
+                </div>
+            </article>
+        </section>
+
+        <section class="service-grid two-col" data-workspace-panel="danger" hidden>
+            <article class="panel">
+                <h3>Account Deletion Request</h3>
+                <p class="muted" id="accountDeletionMeta">Enter your account ID/email and password, then confirm the request.</p>
+                <div id="accountDeletionRequestBox">
+                    <p class="muted">No account deletion request submitted yet.</p>
+                </div>
+            </article>
+
+            <article class="panel">
+                <h3>Delete Account Safely</h3>
+                <p class="muted">You must enter your account ID/email and password. Admin approval is required before final deletion. Refundable wallet balance is sent back through your payout method. Bonus ad credit is never withdrawable.</p>
+                <form id="accountDeletionForm" class="form-stack">
+                    <label>Account ID or Email
+                        <input name="account_identifier" type="text" autocomplete="username" placeholder="Enter your account ID or email" required>
+                    </label>
+                    <label>Password
+                        <input name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required>
+                    </label>
+                    <div class="action-row">
+                        <button id="submitAccountDeletionBtn" type="submit" class="btn danger-outline">Confirm Delete Request</button>
+                        <button id="cancelAccountDeletionBtn" type="button" class="btn btn-light" hidden>Cancel Pending Request</button>
+                    </div>
+                </form>
+            </article>
+        </section>
+    </main>
+
+    <script src="/app-config.js?v=20260312r2"></script>
+    <script src="/script.js?v=20260318r74"></script>
+</body>
+
+</html>
+
+
+
+
+
+
+
+

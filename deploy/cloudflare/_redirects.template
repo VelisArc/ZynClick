@@ -1,0 +1,12 @@
+# API proxy rules - route /api/* requests to the GCP backend
+/api/*  ${PUBLIC_API_URL}/api/:splat  200
+/serve-ad  ${PUBLIC_API_URL}/serve-ad  200
+/click  ${PUBLIC_API_URL}/click  200
+/impression  ${PUBLIC_API_URL}/impression  200
+/ad-feed  ${PUBLIC_API_URL}/ad-feed  200
+/ad.js  ${PUBLIC_API_URL}/ad.js  200
+/ads.js  ${PUBLIC_API_URL}/ads.js  200
+/delivery.js  ${PUBLIC_API_URL}/delivery.js  200
+/ads-sdk.js  ${PUBLIC_API_URL}/ads-sdk.js  200
+/uploads/*  ${PUBLIC_API_URL}/uploads/:splat  200
+/health  ${PUBLIC_API_URL}/health  200

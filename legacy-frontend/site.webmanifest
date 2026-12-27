@@ -1,0 +1,40 @@
+{
+  "name": "ZynClick Network",
+  "short_name": "ZynClick",
+  "description": "ZynClick Network publisher operations platform",
+  "start_url": "/index.html",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [
+    {
+      "src": "/zynclick-mark.png?v=20260313r16",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/zynclick-mark.png?v=20260313r16",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Login",
+      "url": "/login.html"
+    },
+    {
+      "name": "Signup",
+      "url": "/signup.html"
+    },
+    {
+      "name": "Dashboard",
+      "url": "/publisher-dashboard.html"
+    }
+  ]
+}
+
+

@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; img-src 'self' data: blob: https:; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firebasestorage.googleapis.com https://firestore.googleapis.com https://www.googleapis.com; form-action 'self'">
+    <meta name="description" content="Detailed performance reports for your ad units.">
+    <title>ZynClick Network | Reports</title>
+    <script src="app-shell-boot.js"></script>
+    <link rel="stylesheet" href="styles.css">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/zynclick-mark.png?v=20260313r15" type="image/png">
+  <link rel="apple-touch-icon" href="/zynclick-mark.png?v=20260313r15">
+  <link rel="manifest" href="/site.webmanifest?v=20260313r15">
+</head>
+
+<body data-page="reports">
+    <header class="site-header">
+        <div class="container nav-wrap">
+            <a class="brand" href="publisher-dashboard.html">ZynClick Network</a>
+            <nav class="nav-links">
+                <a href="publisher-dashboard.html"><span class="nav-pill">DB</span>Dashboard</a>
+                <a href="websites.html"><span class="nav-pill">WS</span>Websites</a>
+                <a href="inventory.html"><span class="nav-pill">IV</span>Inventory</a>
+                <a href="ad-units.html"><span class="nav-pill">CP</span>Campaigns</a>
+                <a href="reports.html" class="active"><span class="nav-pill">RP</span>Reports</a>
+                <a href="payments.html"><span class="nav-pill">PY</span>Payments</a>
+                <a href="settings.html"><span class="nav-pill">ST</span>Settings</a>
+                <a href="workflow-center.html"><span class="nav-pill">WF</span>Workflows</a>
+                <a href="workflows/error-center.html"><span class="nav-pill">ER</span>Errors</a>
+                <button id="logoutBtn" class="link-btn" type="button">Logout</button>
+            </nav>
+        </div>
+    </header>
+
+    <main class="container dashboard-page reports-page-shell">
+        <section class="workspace-page-hero reports-page-hero panel">
+            <div class="workspace-page-hero-copy">
+                <h1>Read performance trends from one cleaner reporting workspace.</h1>
+                <p class="muted">Filter by date, quality, and value, then export the exact view you need for campaign or publisher review.</p>
+            </div>
+            <div class="reports-hero-actions">
+                <div class="date-range reports-hero-range">
+                    <select id="dateRangeSelect">
+                        <option value="7">Last 7 Days</option>
+                        <option value="30" selected>Last 30 Days</option>
+                        <option value="90">Last 3 Months</option>
+                    </select>
+                    <button id="exportReportBtn" class="btn btn-light" type="button">Export CSV</button>
+                </div>
+                <p class="muted">Use a shorter range for sharper campaign diagnostics and a longer range for payout review.</p>
+            </div>
+        </section>
+
+        <section class="panel reports-control-panel">
+            <div class="panel-head panel-head-copy">
+                <div>
+                    <h3>Performance Overview</h3>
+                </div>
+                <p class="muted">Tune visibility by quality band, minimum traffic, and date search.</p>
+            </div>
+
+            <div class="report-filter-grid">
+                <label class="filter-field">
+                    <span>Sort By</span>
+                    <select id="reportSortSelect">
+                        <option value="DATE_DESC" selected>Date: Newest First</option>
+                        <option value="DATE_ASC">Date: Oldest First</option>
+                        <option value="IMPRESSIONS_DESC">Impressions: High to Low</option>
+                        <option value="CLICKS_DESC">Clicks: High to Low</option>
+                        <option value="CTR_DESC">CTR: High to Low</option>
+                        <option value="ECPM_DESC">eCPM: High to Low</option>
+                        <option value="REVENUE_DESC">Revenue: High to Low</option>
+                    </select>
+                </label>
+
+                <label class="filter-field">
+                    <span>Quality Band</span>
+                    <select id="reportQualityFilter">
+                        <option value="ALL" selected>All</option>
+                        <option value="HIGH_CTR">High CTR</option>
+                        <option value="STABLE">Stable</option>
+                        <option value="LOW_CTR">Low CTR</option>
+                        <option value="NO_TRAFFIC">No Traffic</option>
+                    </select>
+                </label>
+
+                <label class="filter-field">
+                    <span>Min Impressions</span>
+                    <input id="minImpressionsFilter" type="number" min="0" step="1" placeholder="0">
+                </label>
+
+                <label class="filter-field">
+                    <span>Min Value (INR)</span>
+                    <input id="minRevenueFilter" type="number" min="0" step="0.01" placeholder="0">
+                </label>
+
+                <label class="filter-field">
+                    <span>Date Search</span>
+                    <input id="reportDateSearch" type="search" placeholder="YYYY-MM-DD">
+                </label>
+
+                <label class="check-field">
+                    <input id="activeDaysOnlyFilter" type="checkbox">
+                    <span>Only active traffic days</span>
+                </label>
+
+                <button id="resetReportFiltersBtn" class="btn btn-light" type="button">Reset Filters</button>
+            </div>
+
+            <p id="reportFilterHint" class="muted">Filters apply to the selected date range.</p>
+
+            <div class="charts-placeholder">
+                <div id="reportSummary" class="report-kpis"></div>
+                <div id="reportInsights" class="report-insights"></div>
+                <div id="reportTrendChart" class="report-trend-chart" aria-label="Trend chart"></div>
+                <p id="reportSummaryHint" class="muted">Loading report summary...</p>
+                <p id="reportNarrative" class="muted">Preparing trend narrative...</p>
+            </div>
+        </section>
+
+        <section class="panel reports-data-panel">
+            <div class="panel-head panel-head-copy">
+                <div>
+                    <h3>Detailed Breakdown by Day</h3>
+                </div>
+                <p class="muted">Review each date for impressions, CTR, eCPM, and value quality.</p>
+            </div>
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Date</th>
+                            <th scope="col">Impressions</th>
+                            <th scope="col">Clicks</th>
+                            <th scope="col">CTR</th>
+                            <th scope="col">eCPM</th>
+                            <th scope="col">Value (INR)</th>
+                            <th scope="col">Quality</th>
+                        </tr>
+                    </thead>
+                    <tbody id="reportsTableBody">
+                        <tr>
+                            <td colspan="7" class="empty">Loading data...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <script src="app-config.js"></script>
+    <script src="script.js"></script>
+</body>
+
+</html>
+
+
+
+
+
+
+
+

@@ -1,0 +1,86 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; img-src 'self' data: blob: https:; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firebasestorage.googleapis.com https://firestore.googleapis.com https://www.googleapis.com; form-action 'self'">
+    <meta name="description" content="Admin account deletion approval queue.">
+    <title>ZynClick Network | Admin Account Deletions</title>
+    <script src="app-shell-boot.js"></script>
+    <link rel="stylesheet" href="styles.css">
+    <meta name="theme-color" content="#ffffff">
+    <link rel="icon" href="/zynclick-mark.png?v=20260313r15" type="image/png">
+    <link rel="apple-touch-icon" href="/zynclick-mark.png?v=20260313r15">
+    <link rel="manifest" href="/site.webmanifest?v=20260313r15">
+</head>
+
+<body data-page="admin-account-deletions">
+    <header class="site-header">
+        <div class="container nav-wrap">
+            <a class="brand" href="admin-dashboard.html">ZynClick Network</a>
+            <nav class="nav-links">
+                <a href="admin-dashboard.html"><span class="nav-pill">AD</span>Admin Dashboard</a>
+                <a href="admin-users.html"><span class="nav-pill">US</span>Users</a>
+                <a href="admin-publisher-queue.html"><span class="nav-pill">PB</span>Publisher Queue</a>
+                <a href="admin-campaign-queue.html"><span class="nav-pill">CP</span>Campaign Queue</a>
+                <a href="admin-websites.html"><span class="nav-pill">WS</span>Websites</a>
+                <a href="admin-ad-units.html"><span class="nav-pill">DR</span>Delivery Rules</a>
+                <a href="admin-account-deletions.html" class="active"><span class="nav-pill">DL</span>Deletion Queue</a>
+                <a href="settings.html"><span class="nav-pill">PR</span>Profile</a>
+                <button id="logoutBtn" class="link-btn" type="button">Logout</button>
+            </nav>
+        </div>
+    </header>
+
+    <main class="container dashboard-page">
+        <section class="panel">
+            <div class="panel-head">
+                <h3>Account Deletion Approval Queue</h3>
+                <button id="adminAccountDeletionRefreshBtn" class="btn btn-dark" type="button">Refresh</button>
+            </div>
+            <div class="admin-filter-bar">
+                <select id="adminAccountDeletionStatus">
+                    <option value="OPEN">Open Requests</option>
+                    <option value="PENDING">Pending</option>
+                    <option value="PROCESSING">Processing</option>
+                    <option value="APPROVED">Approved</option>
+                    <option value="REJECTED">Rejected</option>
+                    <option value="CANCELLED">Cancelled</option>
+                    <option value="CLOSED">Closed</option>
+                    <option value="ALL">All</option>
+                </select>
+                <input id="adminAccountDeletionSearch" type="search" placeholder="Search by user, email, ID, or request">
+                <button id="adminAccountDeletionSearchBtn" class="btn btn-light" type="button">Search</button>
+            </div>
+            <p id="adminAccountDeletionLastUpdated" class="muted">Waiting for first sync...</p>
+            <div class="table-wrap">
+                <table class="full-width">
+                    <thead>
+                        <tr>
+                            <th scope="col">User</th>
+                            <th scope="col">Role</th>
+                            <th scope="col">Refund</th>
+                            <th scope="col">Payout Method</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">Requested</th>
+                            <th scope="col">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="adminAccountDeletionBody">
+                        <tr>
+                            <td colspan="7" class="empty">Loading account deletion requests...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <script src="app-config.js"></script>
+    <script src="script.js"></script>
+</body>
+
+</html>
+
+

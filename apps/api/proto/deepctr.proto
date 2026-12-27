@@ -1,0 +1,59 @@
+syntax = "proto3";
+
+package deepctr;
+
+service CTRPredictor {
+  // Score a batch of campaigns for real-time RTB and Native Ad serving
+  rpc ScoreBatch (ScoreBatchRequest) returns (ScoreBatchResponse);
+  
+  // Submit training signals asynchronously
+  rpc SubmitTraining (TrainingRequest) returns (TrainingResponse);
+}
+
+message AdFeatureInput {
+  string campaign_id = 1;
+  string category = 2;
+  string country = 3;
+  string device_type = 4;
+  string os = 5;
+  string interest_tag = 6;
+  int32 user_hour = 7;
+  float budget_velocity = 8;
+  float bid_amount = 9;
+}
+
+message ScoreBatchRequest {
+  repeated AdFeatureInput inputs = 1;
+  string variant = 2;
+  float ucb_alpha_multiplier = 3;
+}
+
+message AdScoreResult {
+  float score = 1;         // Final blended score (CTR + Bid + UCB)
+  float p_click = 2;       // Raw predicted CTR from DeepFM
+  float ucb_bonus = 3;     // UCB Exploration bonus
+  float fraud_risk = 4;    // AI assigned fraud probability
+}
+
+message ScoreBatchResponse {
+  map<string, AdScoreResult> scores = 1;
+}
+
+message TrainingSignal {
+  string campaign_id = 1;
+  string category = 2;
+  string device_type = 3;
+  string os = 4;
+  string interest_tag = 5;
+  int32 user_hour = 6;
+  int32 label = 7; // 1 for click, 0 for impression
+}
+
+message TrainingRequest {
+  repeated TrainingSignal signals = 1;
+}
+
+message TrainingResponse {
+  bool success = 1;
+  int32 processed_count = 2;
+}

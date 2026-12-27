@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; img-src 'self' data: blob: https:; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firebasestorage.googleapis.com https://firestore.googleapis.com https://www.googleapis.com; form-action 'self'">
+    <meta name="description" content="Inventory controls moved to approved websites page.">
+    <title>ZynClick Network | Inventory Moved</title>
+    <script src="app-shell-boot.js"></script>
+    <link rel="stylesheet" href="styles.css">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/zynclick-mark.png?v=20260313r15" type="image/png">
+  <link rel="apple-touch-icon" href="/zynclick-mark.png?v=20260313r15">
+  <link rel="manifest" href="/site.webmanifest?v=20260313r15">
+</head>
+
+<body data-page="inventory">
+    <header class="site-header">
+        <div class="container nav-wrap">
+            <a class="brand" href="publisher-dashboard.html">ZynClick Network</a>
+            <nav class="nav-links">
+                <a href="publisher-dashboard.html"><span class="nav-pill">DB</span>Dashboard</a>
+                <a href="websites.html"><span class="nav-pill">WS</span>Websites</a>
+                <a href="ad-units.html"><span class="nav-pill">CP</span>Campaigns</a>
+                <a href="reports.html"><span class="nav-pill">RP</span>Reports</a>
+                <a href="payments.html"><span class="nav-pill">PY</span>Payments</a>
+                <a href="settings.html"><span class="nav-pill">ST</span>Settings</a>
+                <a href="workflow-center.html"><span class="nav-pill">WF</span>Workflows</a>
+                <a href="workflows/error-center.html"><span class="nav-pill">ER</span>Errors</a>
+                <button id="logoutBtn" class="link-btn" type="button">Logout</button>
+            </nav>
+        </div>
+    </header>
+
+    <main class="container dashboard-page">
+        <section class="panel inventory-hero">
+            <p class="eyebrow">Inventory Moved</p>
+            <h2>Ad Delivery Controls Are Now On Websites Page</h2>
+            <p class="muted">Inventory page has been removed. Open Websites page, complete Final Approval, then set ad quantity, platform (Web/App), and push interval under that approved website.</p>
+            <div class="action-row mt-1">
+                <a class="btn btn-dark" href="websites.html">Open Websites</a>
+                <a class="btn btn-light" href="ad-units.html">Open Campaign Studio</a>
+            </div>
+        </section>
+    </main>
+
+    <script src="app-config.js"></script>
+    <script src="script.js"></script>
+</body>
+
+</html>
+
+
+
+
+
+
+
+

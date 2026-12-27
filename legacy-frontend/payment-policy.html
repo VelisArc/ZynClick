@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; img-src 'self' data: blob: https:; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firebasestorage.googleapis.com https://firestore.googleapis.com https://www.googleapis.com; form-action 'self'">
+  <meta name="description" content="Payment Policy for ZynClick Network financial integrity and payout controls.">
+  <title>ZynClick Network | Payment Policy</title>
+  <script src="../app-shell-boot.js"></script>
+    <link rel="stylesheet" href="../styles.css">
+  <link rel="stylesheet" href="../auth-policy-styles.css">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="../zynclick-mark.png?v=20260313r15" type="image/png">
+  <link rel="apple-touch-icon" href="../zynclick-mark.png?v=20260313r15">
+  <link rel="manifest" href="/site.webmanifest?v=20260313r15">
+</head>
+
+<body data-page="policy">
+  <header class="site-header">
+    <div class="container nav-wrap">
+      <a class="brand" href="../index.html">ZynClick Network</a>
+      <nav class="nav-links">
+        <a href="../index.html">Home</a>
+        <a href="../signup.html">Signup</a>
+        <a href="../settings.html">Policy Center</a>
+        <a class="nav-cta" href="../login.html">Login</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container dashboard-page">
+    <section class="panel">
+      <h1>Payment Policy</h1>
+      <p class="muted">Effective date: February 17, 2026 | Version: 2026.02-global</p>
+      <p>This Payment Policy defines controls for balances, payouts, refunds, chargebacks, and financial risk handling to protect publishers, advertisers, and platform operations.</p>
+      <p class="subtle">Financial operations may vary by jurisdiction and payment provider constraints.</p>
+    </section>
+
+    <section class="panel">
+      <h2>Scope and Applicability</h2>
+      <ol>
+        <li>Applies to all earnings, invoice adjustments, payout requests, and settlement records.</li>
+        <li>Applies to advertiser charges and publisher disbursements across supported markets.</li>
+        <li>Applies to payment method onboarding, verification, and method changes.</li>
+        <li>Applies to anti-fraud checks, sanctions screening, and suspicious transaction review.</li>
+        <li>Applies to chargeback handling, dispute resolution, and refund workflows.</li>
+        <li>Applies to third-party payment processors used for fund collection or payout.</li>
+        <li>Publisher-facing UI shows settled earnings only. Approved publisher earnings are credited at 100% after settlement, fraud review, and any documented adjustments.</li>
+      </ol>
+    </section>
+
+    <section class="section">
+      <h2>Mandatory Requirements</h2>
+      <div class="policy-grid">
+        <article class="card">
+          <h3>Settlement and Reconciliation</h3>
+          <ul class="rules-list">
+            <li>Payout-eligible earnings must reconcile with validated impression and click records.</li>
+            <li>Settlement schedules and cutoffs must be clearly documented.</li>
+            <li>Manual ledger adjustments require approval and written reason codes.</li>
+            <li>Pending balances remain subject to fraud and compliance review.</li>
+          </ul>
+        </article>
+        <article class="card">
+          <h3>Payout Method Security</h3>
+          <ul class="rules-list">
+            <li>Payout account holder details must match verified account identity.</li>
+            <li>Bank or UPI changes require step-up verification before activation.</li>
+            <li>Sensitive payment data must be masked or tokenized in user interfaces.</li>
+            <li>Default payout methods must be visible and revocable by account owners.</li>
+          </ul>
+        </article>
+        <article class="card">
+          <h3>Fraud and Financial Crime Controls</h3>
+          <ul class="rules-list">
+            <li>Payment activity must be monitored for anomalies and abuse signals.</li>
+            <li>Sanctions and restricted-party screening applies where legally required.</li>
+            <li>Suspicious transactions may trigger temporary payout holds.</li>
+            <li>Chargeback trends must be tracked with threshold-based escalation.</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Prohibited Practices</h2>
+      <ol>
+        <li>Using stolen payment credentials or unauthorized third-party payout accounts.</li>
+        <li>Submitting false identity, tax, or banking information.</li>
+        <li>Manipulating traffic metrics to inflate payable balances.</li>
+        <li>Routing funds through prohibited entities or sanctioned channels.</li>
+        <li>Attempting duplicate withdrawals through UI or API abuse patterns.</li>
+        <li>Tampering with financial records to hide improper adjustments.</li>
+        <li>Refusing required cooperation in dispute or fraud investigations.</li>
+        <li>Bypassing required approval controls for high-risk payment actions.</li>
+      </ol>
+    </section>
+
+    <section class="panel">
+      <h2>Governance, Monitoring, and Enforcement</h2>
+      <ol>
+        <li>Finance, risk, and security owners jointly review critical payment controls.</li>
+        <li>Segregation of duties is required for initiation, approval, and reconciliation tasks.</li>
+        <li>Payment-method changes and payout events must be fully audit logged.</li>
+        <li>High-risk payout requests require enhanced due diligence before release.</li>
+        <li>Material incidents trigger holds, investigation, remediation, and formal closure records.</li>
+        <li>Policy exceptions require written approval, compensating controls, and expiry dates.</li>
+        <li>User-facing status updates must communicate payout state and resolution path.</li>
+        <li>Policy updates are versioned and announced before enforcement where feasible.</li>
+      </ol>
+    </section>
+
+    <section class="panel">
+      <h2>Global Source Links and Standards</h2>
+      <ol>
+        <li><a href="https://www.pcisecuritystandards.org/document_library/" target="_blank" rel="noopener">PCI SSC Document Library</a></li>
+        <li><a href="https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=celex%3A32015L2366" target="_blank" rel="noopener">EU PSD2 Directive (EU) 2015/2366</a></li>
+        <li><a href="https://www.fatf-gafi.org/en/publications/Fatfrecommendations/Fatf-recommendations.html" target="_blank" rel="noopener">FATF Recommendations</a></li>
+        <li><a href="https://ofac.treasury.gov/sanctions-programs-and-country-information" target="_blank" rel="noopener">OFAC Sanctions Programs</a></li>
+        <li><a href="https://www.bis.org/bcbs/publ/" target="_blank" rel="noopener">Basel Committee Publications</a></li>
+        <li><a href="https://www.swift.com/your-needs/data-security/customer-security-programme-csp" target="_blank" rel="noopener">SWIFT Customer Security Programme</a></li>
+        <li><a href="https://www.iso20022.org/" target="_blank" rel="noopener">ISO 20022 Financial Messaging</a></li>
+        <li><a href="https://www.ifrs.org/issued-standards/" target="_blank" rel="noopener">IFRS Standards Resources</a></li>
+      </ol>
+    </section>
+      <!-- POLICY_EXPANSION_BLOCK_V2 -->
+    <section class="panel">
+      <h2>Operational Interpretation and Regional Mapping</h2>
+      <p>These requirements should be interpreted as global baseline controls for a live ad operations platform. Teams must map each requirement to local legal obligations, contractual duties, and traffic-source constraints before enabling production delivery at scale.</p>
+      <p>When regional regulations impose stricter standards, the stricter standard applies. Where legal ambiguity exists, operations should default to least-risk handling and documented escalation to legal or compliance owners.</p>
+      <div class="policy-grid">
+        <article class="card">
+          <h3>Policy-to-Workflow Mapping</h3>
+          <ul class="rules-list">
+            <li>Map each policy control to one concrete workflow checkpoint.</li>
+            <li>Define accountable owner, review cadence, and evidence source.</li>
+            <li>Link policy failures to clear remediation and rollback actions.</li>
+            <li>Track policy exceptions with expiry and approval metadata.</li>
+          </ul>
+        </article>
+        <article class="card">
+          <h3>Evidence and Audit Quality</h3>
+          <ul class="rules-list">
+            <li>Keep verifiable logs for approvals, enforcement, and account state changes.</li>
+            <li>Maintain immutable records for policy acceptance and version changes.</li>
+            <li>Preserve incident evidence with timestamp accuracy and actor context.</li>
+            <li>Support regulator and partner audits with structured evidence retrieval.</li>
+          </ul>
+        </article>
+        <article class="card">
+          <h3>Release and Change Governance</h3>
+          <ul class="rules-list">
+            <li>Run policy impact review before major workflow or billing changes.</li>
+            <li>Gate high-risk releases behind compliance and security readiness checks.</li>
+            <li>Document rollback criteria for policy or abuse regressions.</li>
+            <li>Communicate material policy updates with effective-date clarity.</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Extended Compliance Checklist</h2>
+      <ol>
+        <li>Confirm access controls for admin, publisher, advertiser, and support roles.</li>
+        <li>Verify domain ownership, sitemap coverage, and install-code integrity before launch.</li>
+        <li>Validate ad creatives, landing behavior, and category eligibility rules.</li>
+        <li>Ensure budget, spend, and settlement paths align with billing model selection.</li>
+        <li>Run fraud and abuse controls for both ad-serving and click attribution pathways.</li>
+        <li>Confirm user data handling for consent, retention, and rights-response timelines.</li>
+        <li>Check payout safeguards, webhook integrity, and transaction audit visibility.</li>
+        <li>Review security events, incident triage flow, and postmortem documentation quality.</li>
+        <li>Ensure policy pages remain reachable, indexable, and version-consistent in sitemap.</li>
+        <li>Require periodic policy refresh training for operational and support teams.</li>
+      </ol>
+    </section>
+
+    <section class="panel">
+      <h2>Policy FAQ for Operations Teams</h2>
+      <div class="card-grid three">
+        <article class="card">
+          <h3>How often should this policy be reviewed?</h3>
+          <p>Review before each major release and at recurring governance intervals, especially when billing logic, targeting controls, or verification workflows change.</p>
+        </article>
+        <article class="card">
+          <h3>What happens if live behavior conflicts with policy text?</h3>
+          <p>Live enforcement should default to safer behavior immediately, then trigger incident review and documented correction to either implementation or policy wording.</p>
+        </article>
+        <article class="card">
+          <h3>How should teams handle partner-specific requirements?</h3>
+          <p>Apply partner requirements as stricter overlays where needed, while preserving baseline platform controls and maintaining auditable policy-to-process mapping.</p>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-wrap">
+      <span>ZynClick Network Policy Library</span>
+      <span>Version 2026.02-global</span>
+    </div>
+  </footer>
+  <script src="../app-config.js"></script>
+  <script src="../script.js"></script>
+</body>
+
+</html>
+
+
+
+
+
+
+
+

@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; img-src 'self' data: blob: https:; script-src 'self' https://static.cloudflareinsights.com https://www.zynclick.online; style-src 'self' 'unsafe-inline' https://www.zynclick.online https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firebasestorage.googleapis.com https://firestore.googleapis.com https://www.googleapis.com; form-action 'self'">
+    <meta name="description" content="Admin control center for platform operations.">
+    <title>ZynClick Network | Admin Dashboard</title>
+    <script src="https://www.zynclick.online/app-shell-boot.js?v=20260310r4"></script>
+    <link rel="stylesheet" href="/styles.css?v=20260317r62">
+    <link rel="stylesheet" href="/assets/css/zynclick-premium.css">
+    <meta name="theme-color" content="#ffffff">
+    <link rel="icon" href="/zynclick-mark.png?v=20260313r15" type="image/png">
+    <link rel="apple-touch-icon" href="/zynclick-mark.png?v=20260313r15">
+    <link rel="manifest" href="/site.webmanifest?v=20260313r15">
+</head>
+
+<body data-page="admin-dashboard">
+    <header class="site-header">
+        <div class="container nav-wrap">
+            <a class="brand" href="admin-dashboard.html">ZynClick Network</a>
+            <nav class="nav-links">
+                <a href="admin-dashboard.html"><span class="nav-pill">AD</span>Admin Dashboard</a>
+                <a href="admin-users.html"><span class="nav-pill">US</span>Users</a>
+                <a href="admin-publisher-queue.html"><span class="nav-pill">PB</span>Publisher Queue</a>
+                <a href="admin-campaign-queue.html"><span class="nav-pill">CP</span>Campaign Queue</a>
+                <a href="admin-websites.html"><span class="nav-pill">WS</span>Websites</a>
+                <a href="admin-ad-units.html"><span class="nav-pill">AU</span>Ad Units</a>
+                <a href="settings.html"><span class="nav-pill">PR</span>Profile</a>
+                <a href="workflow-center.html"><span class="nav-pill">WF</span>Workflows</a>
+                <a href="workflows/error-center.html"><span class="nav-pill">ER</span>Errors</a>
+                <button id="logoutBtn" class="link-btn" type="button">Logout</button>
+            </nav>
+        </div>
+    </header>
+
+    <main class="container dashboard-page">
+        <section class="summary-grid">
+            <article class="zynclick-premium-card">
+                <p class="label">Total Users</p>
+                <h2 id="adminUsers">0</h2>
+                <p class="subtle">Platform accounts</p>
+            </article>
+            <article class="zynclick-premium-card">
+                <p class="label">Publishers</p>
+                <h2 id="adminPublishers">0</h2>
+                <p class="subtle">Total registered</p>
+            </article>
+            <article class="zynclick-premium-card">
+                <p class="label">Campaigns</p>
+                <h2 id="adminCampaigns">0</h2>
+                <p class="subtle">Total launched</p>
+            </article>
+            <article class="zynclick-premium-card">
+                <p class="label">Revenue</p>
+                <h2 id="adminRevenue">INR 0.00</h2>
+                <p class="subtle">Lifetime spend</p>
+            </article>
+            <article class="zynclick-premium-card">
+                <p class="label">CTR</p>
+                <h2 id="adminCtr">0.00%</h2>
+                <p class="subtle">Global click-through rate</p>
+            </article>
+            <article class="zynclick-premium-card">
+                <p class="label">Banned IPs</p>
+                <h2 id="adminBannedIps">0</h2>
+                <p class="subtle">Abuse control list</p>
+            </article>
+        </section>
+
+        <section class="panel">
+            <div class="panel-head">
+                <h3>Admin Operations</h3>
+                <button id="adminRefreshBtn" class="btn btn-dark" type="button">Refresh</button>
+            </div>
+            <p id="adminLastUpdated" class="muted">Waiting for first sync...</p>
+            <div class="action-row">
+                <a class="btn btn-light" href="workflow-center.html">Open Workflow Playbooks</a>
+                <a class="btn btn-light" href="workflows/error-center.html">Open Error Resolution Center</a>
+            </div>
+        </section>
+
+        <section class="panel">
+            <div class="panel-head">
+                <h3>Optimizer Diagnostics</h3>
+                <div class="action-row">
+                    <button id="adminOptimizerWarmStartBtn" class="btn btn-light" type="button">Warm Start</button>
+                    <button id="adminOptimizerCalibrateBtn" class="btn btn-light" type="button">Run Calibration</button>
+                </div>
+            </div>
+            <p id="adminOptimizerStatus" class="muted">Loading optimizer diagnostics...</p>
+            <div class="summary-grid">
+                <article class="zynclick-premium-card">
+                    <p class="label">Model Events</p>
+                    <h2 id="adminOptimizerEvents">0</h2>
+                    <p id="adminOptimizerEventsMeta" class="subtle">Lifetime training events</p>
+                </article>
+                <article class="zynclick-premium-card">
+                    <p class="label">Model CTR</p>
+                    <h2 id="adminOptimizerCtrModel">0.00%</h2>
+                    <p id="adminOptimizerCtrMeta" class="subtle">Empirical base model CTR</p>
+                </article>
+                <article class="zynclick-premium-card">
+                    <p class="label">Calibration</p>
+                    <h2 id="adminOptimizerCalibration">1.000x</h2>
+                    <p id="adminOptimizerCalibrationMeta" class="subtle">Live CTR multiplier</p>
+                </article>
+                <article class="zynclick-premium-card">
+                    <p class="label">Shadow Divergence</p>
+                    <h2 id="adminOptimizerShadow">0.00%</h2>
+                    <p id="adminOptimizerShadowMeta" class="subtle">Live vs shadow winner difference</p>
+                </article>
+                <article class="zynclick-premium-card">
+                    <p class="label">Window Decisions</p>
+                    <h2 id="adminOptimizerDecisions">0</h2>
+                    <p id="adminOptimizerDecisionsMeta" class="subtle">Recent ranking decisions</p>
+                </article>
+                <article class="zynclick-premium-card">
+                    <p class="label">Weights</p>
+                    <h2 id="adminOptimizerWeights">0</h2>
+                    <p id="adminOptimizerWeightsMeta" class="subtle">Active model weight footprint</p>
+                </article>
+            </div>
+        </section>
+
+        <section class="panel">
+            <div class="panel-head">
+                <h3>Quick Access</h3>
+            </div>
+            <div class="summary-grid">
+                <article class="zynclick-premium-card">
+                    <p class="label">Users</p>
+                    <h2 id="adminUsersCount">0</h2>
+                    <p class="subtle">Search and manage profiles</p>
+                    <div class="action-row">
+                        <a class="btn btn-light" href="admin-users.html">Open Users</a>
+                    </div>
+                </article>
+                <article class="zynclick-premium-card">
+                    <p class="label">Publisher Queue</p>
+                    <h2 id="adminPublisherQueueCount">0</h2>
+                    <p class="subtle">Pending approvals</p>
+                    <div class="action-row">
+                        <a class="btn btn-light" href="admin-publisher-queue.html">Open Queue</a>
+                    </div>
+                </article>
+                <article class="zynclick-premium-card">
+                    <p class="label">Campaign Queue</p>
+                    <h2 id="adminCampaignQueueCount">0</h2>
+                    <p class="subtle">Moderation actions</p>
+                    <div class="action-row">
+                        <a class="btn btn-light" href="admin-campaign-queue.html">Open Queue</a>
+                    </div>
+                </article>
+                <article class="zynclick-premium-card">
+                    <p class="label">Websites</p>
+                    <h2 id="adminWebsitesCount">0</h2>
+                    <p class="subtle">Global website review</p>
+                    <div class="action-row">
+                        <a class="btn btn-light" href="admin-websites.html">Open Websites</a>
+                    </div>
+                </article>
+                <article class="zynclick-premium-card">
+                    <p class="label">Ad Units</p>
+                    <h2 id="adminAdUnitsCount">0</h2>
+                    <p class="subtle">Delivery controls</p>
+                    <div class="action-row">
+                        <a class="btn btn-light" href="admin-ad-units.html">Open Ad Units</a>
+                    </div>
+                </article>
+                <article class="zynclick-premium-card">
+                    <p class="label">Support Tickets</p>
+                    <h2 id="adminSupportTicketsCount">0</h2>
+                    <p class="subtle">User complaints and attachments</p>
+                    <div class="action-row">
+                        <a class="btn btn-light" href="admin-support-tickets.html">Open Tickets</a>
+                    </div>
+                </article>
+            </div>
+        </section>
+    </main>
+
+    <script src="/app-config.js?v=20260312r2"></script>
+    <script src="/script.js?v=20260317r64"></script>
+</body>
+
+</html>
+
+
+
+
+
+
+

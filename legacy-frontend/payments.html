@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' https://api.razorpay.com https://checkout.razorpay.com https://sdk.cashfree.com https://*.razorpay.com https://*.cashfree.com; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; img-src 'self' data: blob: https:; script-src 'self' https://static.cloudflareinsights.com https://checkout.razorpay.com https://sdk.cashfree.com https://*.razorpay.com https://*.cashfree.com; script-src-elem 'self' https://checkout.razorpay.com https://sdk.cashfree.com https://*.razorpay.com https://*.cashfree.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firebasestorage.googleapis.com https://firestore.googleapis.com https://www.googleapis.com https://*.razorpay.com https://*.cashfree.com; frame-src 'self' https://*.razorpay.com https://*.cashfree.com; child-src 'self' https://*.razorpay.com https://*.cashfree.com; form-action 'self'; upgrade-insecure-requests">
+    <meta name="description" content="Manage your payments and withdrawal methods.">
+    <title>ZynClick Network | Payments</title>
+    <script src="app-shell-boot.js?v=20260314r14"></script>
+    <link rel="stylesheet" href="styles.css?v=20260318r70">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/zynclick-mark.png?v=20260314r17" type="image/png">
+  <link rel="apple-touch-icon" href="/zynclick-mark.png?v=20260314r17">
+  <link rel="manifest" href="/site.webmanifest?v=20260314r17">
+</head>
+
+<body data-page="payments">
+    <header class="site-header">
+        <div class="container nav-wrap">
+            <a class="brand" href="publisher-dashboard.html">ZynClick Network</a>
+            <nav class="nav-links">
+                <a href="publisher-dashboard.html"><span class="nav-pill">DB</span>Dashboard</a>
+                <a href="websites.html"><span class="nav-pill">WS</span>Websites</a>
+                <a href="inventory.html"><span class="nav-pill">IV</span>Inventory</a>
+                <a href="ad-units.html"><span class="nav-pill">CP</span>Campaigns</a>
+                <a href="reports.html"><span class="nav-pill">RP</span>Reports</a>
+                <a href="payments.html" class="active"><span class="nav-pill">PY</span>Payments</a>
+                <a href="settings.html"><span class="nav-pill">ST</span>Settings</a>
+                <a href="workflow-center.html"><span class="nav-pill">WF</span>Workflows</a>
+                <a href="workflows/error-center.html"><span class="nav-pill">ER</span>Errors</a>
+                <button id="logoutBtn" class="link-btn" type="button">Logout</button>
+            </nav>
+        </div>
+    </header>
+
+    <main class="container dashboard-page">
+        <section class="panel workspace-toolbar" data-workspace-tabs>
+            <div class="workspace-tab-list" aria-label="Payments workspace sections">
+                <button type="button" class="workspace-tab active" data-workspace-tab-target="balances">Balances</button>
+                <button type="button" class="workspace-tab" data-workspace-tab-target="methods">Methods</button>
+                <button type="button" class="workspace-tab" data-workspace-tab-target="transactions">Transactions</button>
+            </div>
+            <p class="workspace-toolbar-note">Switch between balance integrity, payout setup, and ledger history without scanning the full page.</p>
+        </section>
+
+        <section class="summary-grid" data-workspace-panel="balances">
+            <article class="summary-card">
+                <p class="label">Spendable Ad Balance</p>
+                <h2 id="currentBalance">INR 0.00</h2>
+                <p class="subtle" id="payoutThresholdText">Withdrawable: INR 0.00 | Ad Credit: INR 0.00 | Threshold: INR 100.00</p>
+            </article>
+            <article class="summary-card">
+                <p class="label">Withdrawable Wallet</p>
+                <h2 id="withdrawableBalanceCard">INR 0.00</h2>
+                <p class="subtle" id="defaultPayoutMethodHint">Default payout method and beneficiary link status will appear here.</p>
+            </article>
+            <article class="summary-card">
+                <p class="label">Last Payment</p>
+                <h2 id="lastPayment">INR 0.00</h2>
+                <p class="subtle" id="lastPaymentDate">-</p>
+                <p class="subtle" id="paymentFeeHint">Revenue split and withdrawal fee details appear here.</p>
+            </article>
+            <article class="summary-card">
+                <p class="label">Ledger Integrity</p>
+                <h2 id="paymentIntegrityHeadline">Verified</h2>
+                <p class="subtle" id="paymentIntegritySubtle">Wallet, ad credit, and pending settlement checks will appear here.</p>
+            </article>
+        </section>
+
+        <section class="service-grid two-col payment-insight-grid" data-workspace-panel="balances">
+            <article class="panel">
+                <h3>Settlement Protection</h3>
+                <pre id="paymentSettlementBox" class="output output-compact" aria-live="polite">Loading settlement and retention safeguards...</pre>
+            </article>
+
+            <article class="panel">
+                <h3>Balance Integrity</h3>
+                <pre id="paymentIntegrityBox" class="output output-compact" aria-live="polite">Loading balance integrity checks...</pre>
+            </article>
+        </section>
+
+        <section class="panel" data-workspace-panel="balances">
+            <div class="panel-head">
+                <h3>Gateway Diagnostics</h3>
+                <p id="paymentGatewayDiagnosticsHint" class="muted">Live provider configuration and webhook readiness will appear here.</p>
+            </div>
+            <pre id="paymentGatewayDiagnostics" class="output output-compact" aria-live="polite">Loading provider diagnostics...</pre>
+        </section>
+
+        <section class="panel" data-workspace-panel="methods" hidden>
+            <h3>Payment Methods</h3>
+            <p class="muted">Add a payment method to receive your earnings.</p>
+            <div id="paymentMethodsList">
+                <p class="empty">No payment methods added.</p>
+            </div>
+            <form id="paymentMethodForm" class="form-stack mt-2">
+                <label for="paymentMethodType">Method Type</label>
+                <select id="paymentMethodType" name="type" required aria-describedby="paymentGatewayDiagnosticsHint">
+                        <option value="BANK">Bank Account</option>
+                        <option value="UPI">UPI</option>
+                    </select>
+                <label for="paymentAccountHolder">Account Holder Name</label>
+                    <input id="paymentAccountHolder" name="account_holder" type="text" minlength="2" maxlength="120" required
+                        placeholder="e.g. Manoj Mahato" autocomplete="name">
+                <label for="paymentPhone">Phone Number (for Cashfree payout)</label>
+                    <input id="paymentPhone" name="phone" type="tel" required placeholder="+919876543210" autocomplete="tel" inputmode="tel">
+                <div id="paymentMethodBankFields" class="service-grid two-col">
+                    <label for="paymentAccountNumber">Bank Account Number</label>
+                        <input id="paymentAccountNumber" name="account_number" type="text" inputmode="numeric" minlength="8" maxlength="20"
+                            placeholder="8-20 digits" autocomplete="off">
+                    <label for="paymentIfsc">IFSC Code</label>
+                        <input id="paymentIfsc" name="ifsc" type="text" maxlength="11" placeholder="e.g. HDFC0001234" autocomplete="off">
+                </div>
+                <div id="paymentMethodUpiFields" class="hidden-panel">
+                    <label for="paymentUpiId">UPI ID</label>
+                        <input id="paymentUpiId" name="upi_id" type="text" placeholder="e.g. yourname@upi" autocomplete="off" autocapitalize="off">
+                </div>
+                <label class="check-row">
+                    <input name="is_default" type="checkbox">
+                    <span>Set as default payout method</span>
+                </label>
+                <button class="btn btn-light" type="submit">Save Payment Method</button>
+            </form>
+            <div class="fund-controls mt-2">
+                <input class="amount-input" type="number" id="addAmount" placeholder="Amount (INR)" min="100"
+                    value="100">
+                <button id="addFundsBtn" class="btn btn-dark" type="button">Add Funds via Razorpay</button>
+            </div>
+            <p class="subtle">Complete add-funds within 20 minutes. Unpaid orders auto-expire and remain visible in the ledger history for audit traceability.</p>
+            <div class="fund-controls mt-2">
+                <button id="syncPaymentsBtn" class="btn btn-light" type="button">Sync Pending Payments</button>
+            </div>
+            <div class="fund-controls mt-2">
+                <input class="amount-input" type="text" id="withdrawAmount" placeholder="Withdraw Amount (INR)"
+                    inputmode="numeric" pattern="[0-9]*" autocomplete="off">
+                <button id="withdrawBtn" class="btn btn-dark" type="button">Withdraw via Cashfree (Default Method)</button>
+            </div>
+            <p class="subtle" id="withdrawHint">Minimum withdrawal INR 100.00. Whole INR numbers only, like 101, 102, 103. Maintenance fee applies. Cashfree payout status will update automatically.</p>
+        </section>
+
+        <section class="panel" data-workspace-panel="transactions" hidden>
+            <div class="panel-head">
+                <h3>Transactions</h3>
+                <p id="transactionsMeta" class="muted">Latest ledger activity with settlement-safe history.</p>
+            </div>
+            <div class="table-wrap">
+                <table class="full-width">
+                    <thead>
+                        <tr>
+                            <th scope="col">Date</th>
+                            <th scope="col">Description</th>
+                            <th scope="col">Amount</th>
+                            <th scope="col">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="transactionsBody">
+                        <tr>
+                            <td colspan="4" class="empty">No transactions yet.</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <script src="app-config.js?v=20260314r14"></script>
+    <script src="script.js?v=20260318r74"></script>
+</body>
+
+</html>
+
+
+
+
+
+
+
+
+

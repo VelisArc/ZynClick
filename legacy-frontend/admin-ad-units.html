@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; img-src 'self' data: blob: https:; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firebasestorage.googleapis.com https://firestore.googleapis.com https://www.googleapis.com; form-action 'self'">
+    <meta name="description" content="Admin delivery rule control with live campaign matching.">
+    <title>ZynClick Network | Delivery Rules</title>
+    <script src="app-shell-boot.js"></script>
+    <link rel="stylesheet" href="styles.css">
+    <meta name="theme-color" content="#ffffff">
+    <link rel="icon" href="/zynclick-mark.png?v=20260313r15" type="image/png">
+    <link rel="apple-touch-icon" href="/zynclick-mark.png?v=20260313r15">
+    <link rel="manifest" href="/site.webmanifest?v=20260313r15">
+</head>
+
+<body data-page="admin-ad-units">
+    <header class="site-header">
+        <div class="container nav-wrap">
+            <a class="brand" href="admin-dashboard.html">ZynClick Network</a>
+            <nav class="nav-links">
+                <a href="admin-dashboard.html"><span class="nav-pill">AD</span>Admin Dashboard</a>
+                <a href="admin-users.html"><span class="nav-pill">US</span>Users</a>
+                <a href="admin-publisher-queue.html"><span class="nav-pill">PB</span>Publisher Queue</a>
+                <a href="admin-campaign-queue.html"><span class="nav-pill">CP</span>Campaign Queue</a>
+                <a href="admin-websites.html"><span class="nav-pill">WS</span>Websites</a>
+                <a href="admin-ad-units.html"><span class="nav-pill">DR</span>Delivery Rules</a>
+                <a href="settings.html"><span class="nav-pill">PR</span>Profile</a>
+                <a href="workflow-center.html"><span class="nav-pill">WF</span>Workflows</a>
+                <a href="workflows/error-center.html"><span class="nav-pill">ER</span>Errors</a>
+                <button id="logoutBtn" class="link-btn" type="button">Logout</button>
+            </nav>
+        </div>
+    </header>
+
+    <main class="container dashboard-page">
+        <section class="panel">
+            <div class="panel-head">
+                <h3>All Delivery Rules</h3>
+                <button id="adminAdUnitsRefreshBtn" class="btn btn-dark" type="button">Refresh</button>
+            </div>
+            <p class="muted">Review each delivery rule and how many live campaigns can fill it right now.</p>
+            <div class="admin-filter-bar">
+                <select id="adminAdUnitsStatusFilter">
+                    <option value="ALL">All Statuses</option>
+                    <option value="ACTIVE">Active</option>
+                    <option value="INACTIVE">Inactive</option>
+                </select>
+                <select id="adminAdUnitsPlatformFilter">
+                    <option value="ALL">All Platforms</option>
+                    <option value="WEB">Web</option>
+                    <option value="APP">App</option>
+                </select>
+                <input id="adminAdUnitsSearch" type="search"
+                    maxlength="120" autocomplete="off" spellcheck="false"
+                    placeholder="Search by publisher, email, domain, campaign rule name, size, or platform">
+                <button id="adminAdUnitsSearchBtn" class="btn btn-light" type="button">Search</button>
+            </div>
+            <p id="adminAdUnitsLastUpdated" class="muted">Waiting for first sync...</p>
+            <div class="table-wrap">
+                <table class="full-width">
+                    <thead>
+                        <tr>
+                            <th scope="col">Name</th>
+                            <th scope="col">Website</th>
+                            <th scope="col">Platform</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">Live Campaigns</th>
+                            <th scope="col">Impressions</th>
+                            <th scope="col">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="adminAdUnitsBody">
+                        <tr>
+                            <td colspan="7" class="empty">Loading delivery rules...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <script src="app-config.js"></script>
+    <script src="script.js"></script>
+</body>
+
+</html>
+
+
+
+
+
+
+

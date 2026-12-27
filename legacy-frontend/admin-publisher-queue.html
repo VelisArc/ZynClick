@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; img-src 'self' data: blob: https:; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firebasestorage.googleapis.com https://firestore.googleapis.com https://www.googleapis.com; form-action 'self'">
+    <meta name="description" content="Admin publisher approval queue.">
+    <title>ZynClick Network | Publisher Queue</title>
+    <script src="app-shell-boot.js"></script>
+    <link rel="stylesheet" href="styles.css">
+    <meta name="theme-color" content="#ffffff">
+    <link rel="icon" href="/zynclick-mark.png?v=20260313r15" type="image/png">
+    <link rel="apple-touch-icon" href="/zynclick-mark.png?v=20260313r15">
+    <link rel="manifest" href="/site.webmanifest?v=20260313r15">
+</head>
+
+<body data-page="admin-publishers">
+    <header class="site-header">
+        <div class="container nav-wrap">
+            <a class="brand" href="admin-dashboard.html">ZynClick Network</a>
+            <nav class="nav-links">
+                <a href="admin-dashboard.html"><span class="nav-pill">AD</span>Admin Dashboard</a>
+                <a href="admin-users.html"><span class="nav-pill">US</span>Users</a>
+                <a href="admin-publisher-queue.html"><span class="nav-pill">PB</span>Publisher Queue</a>
+                <a href="admin-campaign-queue.html"><span class="nav-pill">CP</span>Campaign Queue</a>
+                <a href="admin-websites.html"><span class="nav-pill">WS</span>Websites</a>
+                <a href="admin-ad-units.html"><span class="nav-pill">DR</span>Delivery Rules</a>
+                <a href="settings.html"><span class="nav-pill">PR</span>Profile</a>
+                <a href="workflow-center.html"><span class="nav-pill">WF</span>Workflows</a>
+                <a href="workflows/error-center.html"><span class="nav-pill">ER</span>Errors</a>
+                <button id="logoutBtn" class="link-btn" type="button">Logout</button>
+            </nav>
+        </div>
+    </header>
+
+    <main class="container dashboard-page">
+        <section class="panel">
+            <div class="panel-head">
+                <h3>Pending Publisher Approvals</h3>
+                <button id="adminPublishersRefreshBtn" class="btn btn-dark" type="button">Refresh</button>
+            </div>
+            <div class="admin-filter-bar">
+                <select id="adminPublishersReadinessFilter">
+                    <option value="ALL">All Queue Types</option>
+                    <option value="NORMAL">Normal Volume</option>
+                    <option value="UNLIMITED">Unlimited Requests</option>
+                    <option value="SINGLE_RULE">Single Rule</option>
+                    <option value="MULTI_RULE">Multi Rule</option>
+                </select>
+                <input id="adminPublishersSearch" type="search"
+                    placeholder="Search by user profile, email, domain, or website URL">
+                <button id="adminPublishersSearchBtn" class="btn btn-light" type="button">Search</button>
+            </div>
+            <p id="adminPublishersLastUpdated" class="muted">Waiting for first sync...</p>
+            <div class="table-wrap">
+                <table class="full-width">
+                    <thead>
+                        <tr>
+                            <th scope="col">Name</th>
+                            <th scope="col">Email</th>
+                            <th scope="col">Domain</th>
+                            <th scope="col">Created</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="adminPendingPublishersBody">
+                        <tr>
+                            <td colspan="6" class="empty">Loading pending publishers...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <script src="app-config.js"></script>
+    <script src="script.js"></script>
+</body>
+
+</html>
+
+
+
+
+
+
+

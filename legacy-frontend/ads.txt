@@ -1,0 +1,2 @@
+zynclick.network, VLS-K4CIHI-6C3B4174, DIRECT, zynclick-v1
+zynclick.network, 2b649334da8c55a1c3dbcb42dd9e04f1, DIRECT, zynclick-v1

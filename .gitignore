@@ -1,0 +1,34 @@
+backend/node_modules/
+backend/dist/
+.env
+backend/.env
+backend/private/.env
+.env.aws
+backend/.env.production
+backend/.env.render
+.env.frontend.render
+*firebase-adminsdk*.json
+*.log
+
+.fake
+.zynclick-auto/
+deploy/certs/
+deploy/caddy-data/
+deploy/caddy-config/
+deploy/cloudflare/dist/
+node_modules
+
+# Build artifacts
+.turbo/
+**/dist/
+**/__pycache__/
+*.pyc
+**/.next/
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db

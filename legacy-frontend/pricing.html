@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; img-src 'self' data: blob: https:; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firebasestorage.googleapis.com https://firestore.googleapis.com https://www.googleapis.com; form-action 'self'">
+  <meta name="description" content="Review ZynClick pricing logic, campaign budget controls, wallet funding, payout thresholds, reconciliation safeguards, and settlement protection.">
+  <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="ZynClick Network">
+  <meta property="og:title" content="ZynClick Pricing | Budget, Settlement, and Payout Rules">
+  <meta property="og:description" content="Transparent budget reservation, add-funds protection, payout readiness, and campaign settlement logic for ZynClick users.">
+  <meta property="og:url" content="https://zynclick.online/pricing.html">
+  <meta property="og:image" content="https://zynclick.online/zynclick-mark.png?v=20260313r15">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="ZynClick Pricing | Budget, Settlement, and Payout Rules">
+  <meta name="twitter:description" content="Transparent budget reservation, add-funds protection, payout readiness, and campaign settlement logic for ZynClick users.">
+  <meta name="twitter:image" content="https://zynclick.online/zynclick-mark.png?v=20260313r15">
+  <title>ZynClick Pricing | Budget, Settlement, and Payout Rules</title>
+  <script src="app-shell-boot.js"></script>
+    <link rel="stylesheet" href="styles.css">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/zynclick-mark.png?v=20260313r15" type="image/png">
+  <link rel="apple-touch-icon" href="/zynclick-mark.png?v=20260313r15">
+  <link rel="canonical" href="https://zynclick.online/pricing.html">
+  <link rel="manifest" href="/site.webmanifest?v=20260313r15">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    "name": "ZynClick Pricing",
+    "url": "https://zynclick.online/pricing.html",
+    "description": "Pricing, budget reservation, add-funds protection, payout readiness, and settlement rules for ZynClick."
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      {
+        "@type": "ListItem",
+        "position": 1,
+        "name": "Home",
+        "item": "https://zynclick.online/"
+      },
+      {
+        "@type": "ListItem",
+        "position": 2,
+        "name": "Pricing",
+        "item": "https://zynclick.online/pricing.html"
+      }
+    ]
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "Can pending payments auto-close?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Yes. Unpaid add-funds requests expire after the configured payment window."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Can ended campaigns unlock unused funds?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Yes. Settlement logic is designed to return eligible balances after campaign completion."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Can payment mismatches be audited?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Yes. Ledger integrity compares expected and actual balances for audit review."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Can payout failures be recovered?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Yes. Provider failure handling can reverse funds back to wallet when needed."
+        }
+      }
+    ]
+  }
+  </script>
+</head>
+<body data-page="home">
+  <header class="site-header">
+    <div class="container nav-wrap">
+      <a class="brand" href="index.html">ZynClick Network</a>
+      <nav class="nav-links">
+        <a href="features.html">Platform</a>
+        <a href="how-it-works.html">Workflow</a>
+        <a href="pricing.html">Pricing</a>
+        <a href="workflows/trust-safety.html">Trust</a>
+        <a href="contact.html">Support</a>
+        <a href="workflows/policy-center.html">Policies</a>
+        <a class="nav-cta" href="login.html">Login</a>
+        <a class="nav-cta nav-outline" href="signup.html">Sign Up</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container dashboard-page">
+    <section class="panel workflow-hero">
+      <p class="workflow-eyebrow">Commercial Overview</p>
+      <h1>Pricing built around transparent budget flow, safe settlements, and payout readiness.</h1>
+      <p class="muted">ZynClick pricing is not a vague black box. Campaign funding, payment expiry, wallet reconciliation, publisher earnings visibility, and withdrawal rules are structured so operators can trace every major balance movement.</p>
+      <div class="action-row mt-1">
+        <a class="btn btn-light" href="payments.html">Open Payments</a>
+        <a class="btn btn-light" href="workflows/payment-policy.html">Payment Policy</a>
+        <a class="btn btn-light" href="refund-policy.html">Refund Policy</a>
+      </div>
+    </section>
+
+    <section class="service-grid two-col workflow-blocks">
+      <article class="panel">
+        <h2>Advertiser budget rules</h2>
+        <ul class="rules-list">
+          <li>Campaign budgets are reserved from available balances at creation or budget increase time.</li>
+          <li>Wallet and ad-credit balances remain separately traceable so operational mismatches can be detected early.</li>
+          <li>Campaign refunds and settlement refunds are written to the ledger instead of being applied silently.</li>
+          <li>Completed campaigns are settled to release unused budget instead of staying indefinitely active or locked.</li>
+        </ul>
+      </article>
+      <article class="panel">
+        <h2>Add-funds and reconciliation rules</h2>
+        <ul class="rules-list">
+          <li>Razorpay add-funds requests create tracked ledger rows before the gateway confirmation arrives.</li>
+          <li>Unpaid add-funds requests now expire after the configured payment window instead of staying pending forever.</li>
+          <li>Delayed provider confirmations can still settle safely through verify and reconcile flows.</li>
+          <li>Operators can audit transaction state, expiry timing, and settlement notes from the payment history.</li>
+        </ul>
+      </article>
+    </section>
+
+    <section class="service-grid two-col workflow-blocks">
+      <article class="panel">
+        <h2>Publisher earnings and withdrawals</h2>
+        <p class="muted">Publisher reporting focuses on earned revenue, eCPM quality, payout eligibility, and beneficiary readiness rather than confusing surface metrics. Approved publisher earnings are settled at 100%, with payout visibility tied to completed settlement, fraud review, and any documented adjustments.</p>
+        <ol class="quick-step-list">
+          <li>Add a verified bank account or UPI method with valid contact details.</li>
+          <li>Set a default payout method before requesting withdrawal.</li>
+          <li>Keep beneficiary linkage active for automated provider transfers.</li>
+          <li>Use payment integrity and settlement panels to review pending or expired states.</li>
+        </ol>
+      </article>
+      <article class="panel">
+        <h2>Why this pricing model is safer</h2>
+        <ul class="rules-list">
+          <li>Settlement windows are explicit instead of hidden.</li>
+          <li>Failed withdrawals can be reversed back to wallet with ledger evidence.</li>
+          <li>Retention-safe history supports audits, support review, and dispute resolution.</li>
+          <li>Campaign end dates and payment expiry reduce stale financial state across the platform.</li>
+        </ul>
+      </article>
+    </section>
+
+    <section class="service-grid two-col workflow-blocks">
+      <article class="panel">
+        <h2>Frequently asked pricing questions</h2>
+        <ul class="rules-list">
+          <li>Can pending payments auto-close? Yes, unpaid add-funds requests expire after the configured window.</li>
+          <li>Can ended campaigns unlock unused funds? Yes, settlement logic is designed to return eligible balances.</li>
+          <li>Can payment mismatches be audited? Yes, ledger integrity compares expected and actual balances.</li>
+          <li>Can payout failures be recovered? Yes, provider failure handling can reverse funds back to wallet when required.</li>
+        </ul>
+      </article>
+      <article class="panel">
+        <h2>Recommended reading</h2>
+        <div class="action-column">
+          <a href="features.html" class="btn btn-dark full-width mb-2">Platform Features</a>
+          <a href="how-it-works.html" class="btn btn-dark full-width mb-2">How It Works</a>
+          <a href="workflows/payment-policy.html" class="btn btn-light full-width mb-2">Payment Policy</a>
+          <a href="contact.html" class="btn btn-light full-width">Contact Support</a>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <script src="app-config.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>
+
+
+
+
+
+
+

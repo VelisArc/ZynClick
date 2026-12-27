@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; img-src 'self' data: blob: https:; script-src 'self' https://static.cloudflareinsights.com https://www.zynclick.online; style-src 'self' 'unsafe-inline' https://www.zynclick.online https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firebasestorage.googleapis.com https://firestore.googleapis.com https://www.googleapis.com; form-action 'self'">
+    <meta name="description" content="Publisher dashboard for website onboarding, campaign visibility, and earnings.">
+    <title>ZynClick Network | Publisher Dashboard</title>
+    <script src="/app-shell-boot.js?v=20260314r14"></script>
+    <link rel="stylesheet" href="/styles.css?v=20260317r62">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/zynclick-mark.png?v=20260314r17" type="image/png">
+  <link rel="apple-touch-icon" href="/zynclick-mark.png?v=20260314r17">
+  <link rel="manifest" href="/site.webmanifest?v=20260314r17">
+</head>
+
+<body data-page="publisher-dashboard">
+    <header class="site-header">
+        <div class="container nav-wrap">
+            <a class="brand" href="index.html">ZynClick Network</a>
+            <nav class="nav-links">
+                <a href="publisher-dashboard.html" class="active"><span class="nav-pill">DB</span>Dashboard</a>
+                <a href="websites.html"><span class="nav-pill">WS</span>Websites</a>
+                <a href="ad-units.html"><span class="nav-pill">CP</span>Campaigns</a>
+                <a href="reports.html"><span class="nav-pill">RP</span>Reports</a>
+                <a href="payments.html"><span class="nav-pill">PY</span>Payments</a>
+                <a href="settings.html"><span class="nav-pill">ST</span>Settings</a>
+                <a href="workflow-center.html"><span class="nav-pill">WF</span>Workflows</a>
+                <a href="workflows/error-center.html"><span class="nav-pill">ER</span>Errors</a>
+                <button id="logoutBtn" class="link-btn" type="button">Logout</button>
+            </nav>
+        </div>
+    </header>
+
+    <main class="container dashboard-page dashboard-page-shell">
+        <section class="workspace-page-hero dashboard-page-hero panel">
+            <div class="workspace-page-hero-copy">
+                <h1>Track publisher setup and earnings in one polished dashboard.</h1>
+                <p class="muted">Monitor website approval, listed campaign count, and next actions without the extra visual noise.</p>
+            </div>
+            <div class="dashboard-hero-aside">
+                <article class="dashboard-beacon-card">
+                    <strong>Publish. Verify. Scale.</strong>
+                    <p>Move from domain submission to live reporting without leaving the dashboard.</p>
+                </article>
+            </div>
+        </section>
+
+        <section id="overview" class="summary-grid dashboard-overview-grid">
+            <article class="summary-card">
+                <p class="label">Publisher</p>
+                <h2 id="publisherName">-</h2>
+                <p id="publisherEmail" class="subtle">-</p>
+            </article>
+            <article class="summary-card">
+                <p class="label">Website Status</p>
+                <h2 id="publisherStatus">Not Registered</h2>
+                <p id="websiteDomain" class="subtle">-</p>
+            </article>
+            <article class="summary-card">
+                <p class="label">Campaigns</p>
+                <h2 id="campaignCount">0</h2>
+                <p class="subtle">Total Listed</p>
+            </article>
+            <article class="summary-card">
+                <p class="label">Estimated Earnings</p>
+                <h2 id="totalEarnings">0.00</h2>
+                <p id="earningsMeta" class="subtle">Revenue quality summary will appear here.</p>
+            </article>
+        </section>
+
+        <section class="service-grid two-col dashboard-command-grid">
+            <article class="panel dashboard-command-panel">
+                <div class="panel-head panel-head-copy">
+                    <div>
+                        <h3>Control Center</h3>
+                    </div>
+                    <p class="muted">Follow the launch order and keep every setup step visible.</p>
+                </div>
+                <div class="action-column">
+                    <a href="websites.html" class="btn btn-dark full-width mb-2">1. Website Onboarding</a>
+                    <a href="websites.html" class="btn btn-dark full-width mb-2">2. Website Ad Types</a>
+                    <a href="ad-units.html" class="btn btn-dark full-width mb-2">3. Campaign Setup</a>
+                    <a href="reports.html" class="btn btn-light full-width">View Performance Reports</a>
+                    <a href="payments.html" class="btn btn-light full-width">Open Payments Workspace</a>
+                    <a href="workflow-center.html" class="btn btn-light full-width">Open Setup Playbooks</a>
+                    <a href="workflows/error-center.html" class="btn btn-light full-width">Open Fix Assistant</a>
+                </div>
+            </article>
+
+            <article class="panel dashboard-checklist-panel">
+                <div class="panel-head panel-head-copy">
+                    <div>
+                        <h3>Activation Checklist</h3>
+                    </div>
+                    <p class="muted">Keep the account compliant before sending more traffic.</p>
+                </div>
+                <ul class="rules-list">
+                    <li>Complete domain ownership and final verification for every website.</li>
+                    <li>Keep policy pages live (Terms, Privacy, Cookie, Publisher, Ad Content).</li>
+                    <li>Configure ad delivery controls under approved websites before scaling campaigns.</li>
+                    <li>Track reports and payout settings before scaling traffic.</li>
+                </ul>
+                <div class="action-row">
+                    <a href="settings.html" class="btn btn-light">Review Compliance</a>
+                    <a href="websites.html" class="btn btn-light">Verify Domain</a>
+                </div>
+            </article>
+        </section>
+    </main>
+
+    <script src="/app-config.js?v=20260314r14"></script>
+    <script src="/script.js?v=20260317r64"></script>
+</body>
+
+</html>
+
+
+
+
+
+
+
+
+

@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; img-src 'self' data: blob: https:; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firebasestorage.googleapis.com https://firestore.googleapis.com https://www.googleapis.com; form-action 'self'">
+    <meta name="description" content="Publisher website onboarding, verification, install activation, delivery controls, and launch-readiness guidance for ZynClick Network.">
+    <title>ZynClick Network | Website Operations and Onboarding</title>
+    <script src="/app-shell-boot.js?v=20260312r2"></script>
+    <link rel="stylesheet" href="/styles.css?v=20260318r70">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/zynclick-mark.png?v=20260313r15" type="image/png">
+  <link rel="apple-touch-icon" href="/zynclick-mark.png?v=20260313r15">
+  <link rel="manifest" href="/site.webmanifest?v=20260313r15">
+</head>
+
+<body data-page="websites">
+    <header class="site-header">
+        <div class="container nav-wrap">
+            <a class="brand" href="publisher-dashboard.html">ZynClick Network</a>
+            <nav class="nav-links">
+                <a href="publisher-dashboard.html"><span class="nav-pill">DB</span>Dashboard</a>
+                <a href="websites.html" class="active"><span class="nav-pill">WS</span>Websites</a>
+                <a href="ad-units.html"><span class="nav-pill">CP</span>Campaigns</a>
+                <a href="reports.html"><span class="nav-pill">RP</span>Reports</a>
+                <a href="payments.html"><span class="nav-pill">PY</span>Payments</a>
+                <a href="settings.html"><span class="nav-pill">ST</span>Settings</a>
+                <a href="workflow-center.html"><span class="nav-pill">WF</span>Workflows</a>
+                <a href="workflows/error-center.html"><span class="nav-pill">ER</span>Errors</a>
+                <button id="logoutBtn" class="link-btn" type="button">Logout</button>
+            </nav>
+        </div>
+    </header>
+
+    <main class="container dashboard-page">
+        <section class="panel workspace-page-hero websites-page-hero">
+            <div class="workspace-page-hero-copy">
+                <p class="workspace-section-kicker">Publisher Operations</p>
+                <h1>Register, verify, and activate websites from one cleaner workspace.</h1>
+                <p class="muted">Use one page for domain intake, install readiness, compliance confirmation, and launch status instead of spreading the workflow across multiple screens.</p>
+                <div class="workspace-facts">
+                    <span>Domain onboarding</span>
+                    <span>Install activation</span>
+                    <span>Verification control</span>
+                </div>
+            </div>
+            <div class="workspace-page-hero-metrics">
+                <article class="workspace-mini-stat">
+                    <span class="workspace-mini-stat-label">Primary Flow</span>
+                    <strong>Register -> Install -> Verify</strong>
+                    <p>Follow a single operational path for every new website.</p>
+                </article>
+                <article class="workspace-mini-stat">
+                    <span class="workspace-mini-stat-label">Approval Standard</span>
+                    <strong>Policy-ready website</strong>
+                    <p>Submit only domains that already have live content, policy pages, and a stable template.</p>
+                </article>
+            </div>
+        </section>
+
+        <section class="panel workspace-toolbar" data-workspace-tabs>
+            <div class="workspace-tab-list">
+                <button type="button" class="workspace-tab active" data-workspace-tab-target="directory">Website List</button>
+                <button type="button" class="workspace-tab" data-workspace-tab-target="install">Install</button>
+                <button type="button" class="workspace-tab" data-workspace-tab-target="standards">Standards</button>
+            </div>
+            <p class="workspace-toolbar-note">Switch sections to focus on one workflow at a time and reduce scrolling.</p>
+        </section>
+
+        <section class="panel website-workbench" data-workspace-panel="directory" hidden>
+            <div class="panel-head panel-head-copy">
+                <div>
+                    <p class="workspace-section-kicker">Website Intake</p>
+                    <h3>Add or Update Website</h3>
+                    <p id="websiteFormModeHint" class="muted">New website onboarding mode.</p>
+                </div>
+            </div>
+            <div class="website-workbench-grid">
+                <div class="website-workbench-main">
+                    <p class="websites-guidance-note">Use normalized domain names, keep ownership proof ready, and only submit sites that already have public content, policy pages, and a reliable global template for the install snippet.</p>
+                    <form id="registerPublisherForm" class="form-stack website-form-stack">
+                        <div class="form-field-grid">
+                            <label>Website URL
+                                <input name="website_url" type="text" placeholder="yourdomain.com or https://yourdomain.com" required>
+                            </label>
+                            <label>Sitemap URL (optional)
+                                <input name="sitemap_url" type="text" placeholder="yourdomain.com/sitemap.xml">
+                            </label>
+                        </div>
+                        <div class="compliance-stack">
+                            <label>Publisher Agreement
+                                <select name="accept_terms" required>
+                                    <option value="">Select agreement status</option>
+                                    <option value="ACCEPTED">I accept the Publisher Terms and operating requirements.</option>
+                                    <option value="NEEDS_REVIEW">I need to review the Publisher Terms before registration.</option>
+                                </select>
+                            </label>
+                            <label>Privacy and Consent Agreement
+                                <select name="accept_data_policy" required>
+                                    <option value="">Select agreement status</option>
+                                    <option value="ACCEPTED">I accept the Privacy Policy and consent-based data handling requirements.</option>
+                                    <option value="NEEDS_REVIEW">I need to review the Privacy Policy before registration.</option>
+                                </select>
+                            </label>
+                            <label class="check-row">
+                                <input type="checkbox" name="auto_verify" checked>
+                                <span>Run automatic domain verification immediately after save.</span>
+                            </label>
+                        </div>
+                        <div class="action-row">
+                            <button type="submit" class="btn btn-dark">Register Website</button>
+                            <button id="cancelWebsiteEditBtn" type="button" class="btn btn-light hidden-panel">Cancel Edit</button>
+                        </div>
+                    </form>
+                </div>
+                <aside class="website-sidecard">
+                    <p class="workspace-section-kicker">Ready Before Submit</p>
+                    <h4>Approval checklist</h4>
+                    <ul class="rules-list compact">
+                        <li>Live content should already exist on the submitted domain.</li>
+                        <li>Privacy, cookie, publisher, and terms pages should be public.</li>
+                        <li>Use one stable global template so the install code stays persistent.</li>
+                        <li>Keep sitemap and ownership proof available for quick verification.</li>
+                    </ul>
+                    <p class="muted">Default launch volume is 1,000,000 ads/day. Use <strong>Request Unlimited</strong> only when you want admin review for higher volume.</p>
+                </aside>
+            </div>
+        </section>
+
+        <section class="panel" data-workspace-panel="directory" hidden>
+            <div class="panel-head">
+                <h3>My Websites</h3>
+                <button id="loadProfileBtn" class="btn btn-light" type="button">Refresh List</button>
+            </div>
+            <div id="onboardingSummary" class="onboarding-summary" aria-live="polite">Loading onboarding status...</div>
+            <div class="table-wrap">
+                <table class="full-width">
+                    <thead>
+                        <tr>
+                            <th scope="col">Domain</th>
+                            <th scope="col">Sitemap</th>
+                            <th scope="col">Domain Verification</th>
+                            <th scope="col">Checklist Status</th>
+                            <th scope="col">Publisher Site Code</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">Verified On</th>
+                            <th scope="col">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="websitesTableBody">
+                        <tr>
+                            <td colspan="8" class="empty">Loading websites...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="panel" data-workspace-panel="install" hidden>
+            <div class="panel-head">
+                <h3>Installation and Activation</h3>
+                <label>Manual Verify Method
+                    <select id="manualVerifyMethodSelect">
+                        <option value="AUTO" selected>Auto</option>
+                        <option value="AD_CODE_SNIPPET">Ad Code Snippet</option>
+                        <option value="ADS_TXT">Ads.txt Snippet</option>
+                        <option value="META_TAG">Meta Tag</option>
+                    </select>
+                </label>
+            </div>
+            <p class="muted">Tip: Use <strong>Auto</strong> first for fastest ownership verification.</p>
+
+            <pre id="integrationStatusBox" class="output output-compact">Connection status will appear here.</pre>
+
+            <div class="integration-grid mt-1">
+                <article class="integration-card">
+                    <div class="integration-card-head">
+                        <h4>1) Publisher Site Code</h4>
+                        <button id="copySiteCodeBtn" class="btn btn-light" type="button">Copy Site Code</button>
+                    </div>
+                    <pre id="integrationSiteCodeBox" class="output output-compact">Select website and click Install Code.</pre>
+                </article>
+
+                <article class="integration-card">
+                    <div class="integration-card-head">
+                        <h4>2) Universal Install Code</h4>
+                        <button id="copyUniversalInstallBtn" class="btn btn-light" type="button">Copy Install Code</button>
+                    </div>
+                    <pre id="integrationUniversalBox" class="output output-compact">Select website and click Install Code.</pre>
+                </article>
+
+                <article class="integration-card">
+                    <div class="integration-card-head">
+                        <h4>3) Final Verify Readiness</h4>
+                    </div>
+                    <pre id="integrationPolicySummary" class="output output-compact">Select website and click Install Code.</pre>
+                </article>
+
+                <article class="integration-card">
+                    <div class="integration-card-head">
+                        <h4>4) Live Ad Types (Universal Code Only)</h4>
+                    </div>
+                    <div id="integrationFixedUnits" class="integration-fixed-list">
+                        <p class="muted">No live ad types selected yet. Universal install code remains the same.</p>
+                    </div>
+                </article>
+            </div>
+
+            <article class="integration-card mt-1">
+                <div class="integration-card-head">
+                    <h4>Activation Guide</h4>
+                </div>
+                <pre id="integrationGuideBox" class="output output-compact">1) Select website row and click "3. Install Code".
+2) Copy Universal Install Code.
+3) Paste one time before &lt;/body&gt; in global website template.
+4) Open live page and confirm script appears.
+                5) Click "4. Final Verify" and wait for APPROVED status.</pre>
+            </article>
+        </section>
+
+        <section class="service-grid two-col workflow-blocks websites-ops-grid" data-workspace-panel="standards" hidden>
+            <article class="panel">
+                <h2>SEO and content readiness before approval</h2>
+                <ul class="rules-list">
+                    <li>Give category pages and articles unique titles, meta descriptions, and descriptive headings.</li>
+                    <li>Keep crawl paths clean with working navigation, canonical URLs, sitemap freshness, and no dead-end pages.</li>
+                    <li>Maintain a visible publishing identity, editorial standards, and enough original content depth to show site value.</li>
+                    <li>Reduce CLS, broken links, auto-redirect loops, and intrusive overlays that weaken quality signals.</li>
+                </ul>
+            </article>
+            <article class="panel">
+                <h2>Operational safeguards that stay active after launch</h2>
+                <ul class="rules-list">
+                        <li>Deleted websites and removed ad type selections remain protected internally so audit and settlement references do not disappear early.</li>
+                    <li>Final verification should be rerun after major theme, template, or domain-structure changes.</li>
+                    <li>Keep one owner accountable for script placement, consent logic, and policy updates across all active sites.</li>
+                    <li>Use the workflows, reports, payments, and error center pages together to catch drift before revenue is affected.</li>
+                </ul>
+            </article>
+        </section>
+
+        <section class="service-grid two-col workflow-blocks websites-ops-grid" data-workspace-panel="standards" hidden>
+            <article class="panel">
+                <h2>Post-approval monitoring and enforcement</h2>
+                <ul class="rules-list">
+                    <li>Approved domains should be re-scanned after major content, ownership, template, or policy-page changes.</li>
+                    <li>Maintain one internal owner for editorial quality, consent banner integrity, and install-code persistence.</li>
+                    <li>Trigger manual review immediately if a previously safe domain shifts toward illegal, adult, deceptive, or scraped-content patterns.</li>
+                    <li>Store policy evidence, last-scan timestamps, and operator notes so enforcement actions remain auditable.</li>
+                </ul>
+            </article>
+            <article class="panel">
+                <h2>Global launch standard for content-heavy websites</h2>
+                <ul class="rules-list">
+                    <li>Support category pages, author or company identity, and enough original copy depth to prove editorial value.</li>
+                    <li>Keep navigation shallow, templates stable, and content blocks crawlable on mobile and desktop.</li>
+                    <li>Use structured internal linking between homepage, category hubs, articles, policies, and contact pages.</li>
+                    <li>Avoid placeholder modules, broken media, copied articles, and thin landing pages that weaken approval quality.</li>
+                </ul>
+            </article>
+        </section>
+
+        <section id="websiteVerificationScanner" class="website-verification-scanner hidden" aria-hidden="true">
+            <div class="website-verification-scanner-backdrop" data-action="close-website-scanner"></div>
+            <div class="website-verification-scanner-shell" role="dialog" aria-modal="true" aria-labelledby="websiteVerificationScannerTitle">
+                <header class="website-verification-scanner-head">
+                    <div>
+                        <p class="eyebrow">Live Verification Scanner</p>
+                        <h3 id="websiteVerificationScannerTitle">Real-time website scan</h3>
+                        <p id="websiteVerificationScannerSubtitle" class="muted">Manual Verify aur Final Verify ke dauran connected aur missing features yahan live dikhte rahenge.</p>
+                    </div>
+                    <div class="action-row">
+                        <button id="websiteVerificationScannerDoneBtn" class="btn btn-dark" type="button" disabled>Done</button>
+                    </div>
+                </header>
+                <div class="website-verification-scanner-body">
+                    <section class="website-verification-scanner-stage">
+                        <div class="website-verification-scanner-progress">
+                            <div class="website-verification-scanner-progress-copy">
+                                <strong id="websiteVerificationScannerProgressLabel">Preparing verification scan...</strong>
+                                <span id="websiteVerificationScannerProgressMeta">0 / 0 checks completed</span>
+                            </div>
+                            <div class="website-verification-scanner-progress-track" aria-hidden="true">
+                                <span id="websiteVerificationScannerProgressFill" class="website-verification-scanner-progress-fill"></span>
+                            </div>
+                        </div>
+                        <div id="websiteVerificationScannerItems" class="website-verification-scanner-items" aria-live="polite"></div>
+                    </section>
+                    <aside class="website-verification-scanner-side">
+                        <div class="website-verification-scanner-stat-grid">
+                            <article class="website-verification-scanner-stat">
+                                <span>Mode</span>
+                                <strong id="websiteVerificationScannerMode">Manual Verify</strong>
+                            </article>
+                            <article class="website-verification-scanner-stat">
+                                <span>Connected</span>
+                                <strong id="websiteVerificationScannerConnected">0</strong>
+                            </article>
+                            <article class="website-verification-scanner-stat">
+                                <span>Missing</span>
+                                <strong id="websiteVerificationScannerMissing">0</strong>
+                            </article>
+                            <article class="website-verification-scanner-stat">
+                                <span>Website</span>
+                                <strong id="websiteVerificationScannerDomain">-</strong>
+                            </article>
+                        </div>
+                        <div class="website-verification-scanner-console">
+                            <div class="website-verification-scanner-console-head">
+                                <strong>Live scan stream</strong>
+                                <span id="websiteVerificationScannerConsoleState">Waiting</span>
+                            </div>
+                            <div id="websiteVerificationScannerStream" class="website-verification-scanner-stream" aria-live="polite"></div>
+                        </div>
+                    </aside>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <script src="/app-config.js?v=20260312r2"></script>
+    <script src="/script.js?v=20260318r72"></script>
+</body>
+
+</html>
+
+
+
+
+
+
+
+

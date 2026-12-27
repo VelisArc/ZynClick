@@ -1,0 +1,619 @@
+// ─── Prisma Schema ─── ZynClick Network
+// Full database design matching README spec
+
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "debian-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Enums ───
+
+enum Role {
+  ADMIN
+  ADVERTISER
+  PUBLISHER
+}
+
+enum PublisherStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  BANNED
+}
+
+enum CampaignStatus {
+  DRAFT
+  PENDING
+  ACTIVE
+  PAUSED
+  COMPLETED
+  REJECTED
+}
+
+enum CampaignScheduleMode {
+  ONE_TIME
+  LONG_RUNNING
+}
+
+enum CampaignBillingModel {
+  CPM
+  CPC
+}
+
+enum DeviceTarget {
+  ALL
+  MOBILE
+  DESKTOP
+  TABLET
+}
+
+enum InventoryPlatform {
+  WEB
+  APP
+}
+
+enum AdCategory {
+  GENERAL
+  TECH
+  FINANCE
+  GAMING
+  NEWS
+  EDUCATION
+  ENTERTAINMENT
+  LIFESTYLE
+  HEALTH
+  TRAVEL
+  SPORTS
+  AUTOMOTIVE
+  ECOMMERCE
+  FOOD
+  REAL_ESTATE
+  JOBS
+  SOCIAL
+  OTT
+  MUSIC
+  UTILITY
+  PRODUCTIVITY
+  FITNESS
+  SHOPPING
+  SAAS
+}
+
+enum AdUnitCreativePreference {
+  IMAGE_ONLY
+  IMAGE_WITH_LINK
+  BOTH
+}
+
+enum AdUnitDeliveryMode {
+  IMMEDIATE
+  SCHEDULED
+}
+
+enum PaymentType {
+  DEPOSIT
+  WITHDRAWAL
+  ADJUSTMENT
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+  CANCELLED
+  EXPIRED
+}
+
+enum PaymentMethodType {
+  BANK
+  UPI
+}
+
+enum AccountDeletionRequestStatus {
+  PENDING
+  PROCESSING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum SupportTicketStatus {
+  OPEN
+  IN_REVIEW
+  RESOLVED
+  CLOSED
+}
+
+enum SupportTicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+// ─── User ───
+
+model User {
+  id             String   @id @default(cuid())
+  email          String   @unique
+  firebase_uid   String?  @unique
+  password_hash  String
+  recovery_key_hash String? @unique
+  recovery_key_last4 String?
+  recovery_key_created_at DateTime?
+  api_key_2fa_enabled Boolean @default(false)
+  api_key_2fa_updated_at DateTime?
+  name           String?
+  role           Role     @default(ADVERTISER)
+  is_active      Boolean  @default(true)
+  token_version  Int      @default(0)
+  terms_accepted Boolean  @default(false)
+  privacy_accepted Boolean @default(false)
+  cookie_policy_accepted Boolean @default(false)
+  policy_version String?
+  policies_accepted_at DateTime?
+  cookie_personalization_opt_in Boolean @default(false)
+  gdpr_consent Boolean @default(false)
+  ccpa_do_not_sell Boolean @default(false)
+  wallet_balance Float    @default(0)
+  ad_credit_balance Float @default(0)
+  created_at     DateTime @default(now())
+  updated_at     DateTime @updatedAt
+
+  publishers      Publisher[]
+  campaigns       Campaign[]
+  transactions    PaymentTransaction[]
+  payment_methods PaymentMethod[]
+  audit_logs      AuditLog[]
+  account_deletion_requests AccountDeletionRequest[] @relation("AccountDeletionUser")
+  approved_account_deletion_requests AccountDeletionRequest[] @relation("AccountDeletionAdmin")
+  support_tickets SupportTicket[] @relation("SupportTicketUser")
+  reviewed_support_tickets SupportTicket[] @relation("SupportTicketReviewer")
+
+  @@index([email])
+  @@index([role])
+  @@map("users")
+}
+
+// ─── Publisher ───
+
+model Publisher {
+  id          String          @id @default(cuid())
+  user_id     String
+  website_url String
+  domain      String
+  sitemap_url String?
+  integration_code String?
+  requested_daily_ads Int?
+  terms_accepted Boolean @default(false)
+  terms_version String?
+  terms_accepted_at DateTime?
+  data_policy_accepted_at DateTime?
+  domain_verified Boolean @default(false)
+  domain_auto_verified Boolean @default(false)
+  domain_last_verified_at DateTime?
+  verification_token String?
+  verification_method String?
+  verification_requested_at DateTime?
+  sitemap_policy_verified Boolean @default(false)
+  sitemap_policy_note String?
+  integration_snippet_verified Boolean @default(false)
+  integration_snippet_checked_at DateTime?
+  final_verification_checked_at DateTime?
+  auto_verification_checked_at DateTime?
+  auto_verification_note String?
+  verified_at DateTime?
+  is_archived Boolean @default(false)
+  archived_at DateTime?
+  archive_reason String?
+  retention_until DateTime?
+  archived_snapshot Json?
+  status      PublisherStatus @default(PENDING)
+  created_at  DateTime        @default(now())
+  updated_at  DateTime        @updatedAt
+
+  user     User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  ad_units AdUnit[]
+
+  @@index([status])
+  @@index([user_id])
+  @@index([domain])
+  @@index([integration_code])
+  @@index([is_archived])
+  @@index([retention_until])
+  @@unique([user_id, domain])
+  @@map("publishers")
+}
+
+// ─── Ad Unit ───
+
+model AdUnit {
+  id           String   @id @default(cuid())
+  publisher_id String
+  name         String
+  size         String // "300x250", "728x90", "160x600", "320x50"
+  category     AdCategory @default(GENERAL)
+  platform     InventoryPlatform @default(WEB)
+  placement    String?
+  display_preferences Json?
+  ads_per_page Int @default(1)
+  creative_preference AdUnitCreativePreference @default(BOTH)
+  delivery_mode AdUnitDeliveryMode @default(IMMEDIATE)
+  refresh_interval_seconds Int @default(0)
+  active_from DateTime?
+  active_until DateTime?
+  code_snippet String   @db.Text
+  is_active    Boolean  @default(true)
+  is_archived Boolean @default(false)
+  archived_at DateTime?
+  archive_reason String?
+  retention_until DateTime?
+  archived_snapshot Json?
+  created_at   DateTime @default(now())
+
+  publisher   Publisher    @relation(fields: [publisher_id], references: [id], onDelete: Cascade)
+  impressions Impression[]
+  clicks      Click[]
+
+  @@index([publisher_id])
+  @@index([is_active])
+  @@index([category])
+  @@index([platform])
+  @@index([delivery_mode])
+  @@index([refresh_interval_seconds])
+  @@index([active_from])
+  @@index([active_until])
+  @@index([is_archived])
+  @@index([retention_until])
+  @@map("ad_units")
+}
+
+// ─── Campaign ───
+
+model Campaign {
+  id            String         @id @default(cuid())
+  advertiser_id String
+  title         String
+  description   String?
+  image_url     String?
+  target_url    String
+  creative_payload Json?
+  geo_target    String[] // ["US", "IN", "GB"]
+  category      AdCategory   @default(GENERAL)
+  platform      InventoryPlatform @default(WEB)
+  device_target DeviceTarget   @default(ALL)
+  budget        Float          @default(0)
+  spent         Float          @default(0)
+  bid_amount    Float          @default(0)
+  billing_model CampaignBillingModel @default(CPM)
+  expected_ctr  Float?
+  daily_impression_cap Int?
+  funded_wallet_amount Float @default(0)
+  funded_ad_credit_amount Float @default(0)
+  schedule_mode CampaignScheduleMode @default(ONE_TIME)
+  status        CampaignStatus @default(DRAFT)
+  ad_size       String         @default("300x250")
+  start_date    DateTime?
+  end_date      DateTime?
+  created_at    DateTime       @default(now())
+  updated_at    DateTime       @updatedAt
+
+  advertiser  User         @relation(fields: [advertiser_id], references: [id], onDelete: Cascade)
+  impressions Impression[]
+  clicks      Click[]
+
+  @@index([advertiser_id])
+  @@index([status])
+  @@index([geo_target])
+  @@index([category])
+  @@index([platform])
+  @@index([device_target])
+  @@index([bid_amount(sort: Desc)])
+  @@map("campaigns")
+}
+
+// ─── Impression ───
+
+model Impression {
+  id          String   @id @default(cuid())
+  campaign_id String
+  ad_unit_id  String
+  billed_amount Float  @default(0)
+  publisher_earnings Float @default(0)
+  platform_fee Float @default(0)
+  ip          String
+  country     String?
+  user_agent  String?
+  created_at  DateTime @default(now())
+
+  campaign Campaign @relation(fields: [campaign_id], references: [id], onDelete: Cascade)
+  ad_unit  AdUnit   @relation(fields: [ad_unit_id], references: [id], onDelete: Cascade)
+
+  @@index([campaign_id])
+  @@index([ad_unit_id])
+  @@index([created_at])
+  @@index([ip])
+  @@map("impressions")
+}
+
+// ─── Click ───
+
+model Click {
+  id          String   @id @default(cuid())
+  campaign_id String
+  ad_unit_id  String?
+  billed_amount Float  @default(0)
+  publisher_earnings Float @default(0)
+  platform_fee Float @default(0)
+  ip          String
+  country     String?
+  user_agent  String?
+  referer     String?
+  created_at  DateTime @default(now())
+
+  campaign Campaign @relation(fields: [campaign_id], references: [id], onDelete: Cascade)
+  ad_unit  AdUnit?  @relation(fields: [ad_unit_id], references: [id], onDelete: SetNull)
+
+  @@index([campaign_id])
+  @@index([ad_unit_id])
+  @@index([created_at])
+  @@index([ip])
+  @@map("clicks")
+}
+
+// ─── Banned IP ───
+
+model BannedIP {
+  id         String   @id @default(cuid())
+  ip         String   @unique
+  reason     String?
+  banned_by  String?
+  created_at DateTime @default(now())
+
+  @@index([ip])
+  @@map("banned_ips")
+}
+
+model PaymentTransaction {
+  id                  String        @id @default(cuid())
+  user_id             String
+  type                PaymentType
+  status              PaymentStatus @default(PENDING)
+  amount              Float
+  currency            String        @default("INR")
+  provider            String?
+  provider_order_id   String?
+  provider_payment_id String?
+  provider_signature  String?
+  expires_at          DateTime?
+  notes               Json?
+  created_at          DateTime      @default(now())
+  updated_at          DateTime      @updatedAt
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  account_deletion_requests AccountDeletionRequest[]
+
+  @@index([user_id])
+  @@index([status])
+  @@index([status, expires_at])
+  @@index([provider_order_id])
+  @@map("payment_transactions")
+}
+
+model PaymentMethod {
+  id                   String            @id @default(cuid())
+  user_id              String
+  type                 PaymentMethodType
+  account_holder       String
+  account_number_last4 String?
+  ifsc                 String?
+  upi_id               String?
+  contact_phone        String?
+  cashfree_beneficiary_id String? @unique
+  is_default           Boolean           @default(false)
+  created_at           DateTime          @default(now())
+  updated_at           DateTime          @updatedAt
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  account_deletion_requests AccountDeletionRequest[]
+
+  @@index([user_id])
+  @@index([type])
+  @@map("payment_methods")
+}
+
+model AccountDeletionRequest {
+  id                      String                       @id @default(cuid())
+  user_id                 String
+  admin_user_id           String?
+  payout_method_id        String?
+  refund_transaction_id   String?
+  requested_identifier    String
+  status                  AccountDeletionRequestStatus @default(PENDING)
+  wallet_balance_snapshot Float                        @default(0)
+  ad_credit_balance_snapshot Float                     @default(0)
+  refund_amount           Float                        @default(0)
+  refund_currency         String                       @default("INR")
+  refund_provider         String?
+  refund_reference_id     String?
+  refund_status           String?
+  payout_method_snapshot  Json?
+  admin_note              String?
+  requested_at            DateTime                     @default(now())
+  processing_started_at   DateTime?
+  approved_at             DateTime?
+  rejected_at             DateTime?
+  cancelled_at            DateTime?
+  created_at              DateTime                     @default(now())
+  updated_at              DateTime                     @updatedAt
+
+  user               User                @relation("AccountDeletionUser", fields: [user_id], references: [id], onDelete: Cascade)
+  admin              User?               @relation("AccountDeletionAdmin", fields: [admin_user_id], references: [id], onDelete: SetNull)
+  payout_method      PaymentMethod?      @relation(fields: [payout_method_id], references: [id], onDelete: SetNull)
+  refund_transaction PaymentTransaction? @relation(fields: [refund_transaction_id], references: [id], onDelete: SetNull)
+
+  @@index([user_id, status])
+  @@index([status, created_at])
+  @@index([refund_reference_id])
+  @@map("account_deletion_requests")
+}
+
+model AuditLog {
+  id            String   @id @default(cuid())
+  actor_user_id String?
+  actor_role    Role?
+  action        String
+  entity_type   String?
+  entity_id     String?
+  ip            String?
+  user_agent    String?
+  metadata      Json?
+  created_at    DateTime @default(now())
+
+  actor User? @relation(fields: [actor_user_id], references: [id], onDelete: SetNull)
+
+  @@index([actor_user_id])
+  @@index([action])
+  @@index([entity_type, entity_id])
+  @@index([created_at])
+  @@map("audit_logs")
+}
+
+// ─── Daily Stats (Aggregated) ───
+
+model DailyStat {
+  id          String   @id @default(cuid())
+  campaign_id String
+  date        DateTime @db.Date
+  impressions Int      @default(0)
+  clicks      Int      @default(0)
+  spent       Float    @default(0)
+  ctr         Float    @default(0)
+  ecpm        Float    @default(0)
+  created_at  DateTime @default(now())
+
+  @@unique([campaign_id, date])
+  @@index([campaign_id])
+  @@index([date])
+  @@map("daily_stats")
+}
+
+model OptimizerDecisionEvent {
+  id                     String   @id @default(cuid())
+  request_id             String?
+  live_campaign_id       String?
+  shadow_campaign_id     String?
+  ad_unit_id             String?
+  site_code              String?
+  slot                   String?
+  country                String?
+  device_target          String?
+  platform               String?
+  selection_mode         String?
+  live_combined_score    Float?
+  live_rule_score        Float?
+  live_model_score       Float?
+  live_predicted_ctr     Float?
+  live_trust_score       Float?
+  live_confidence        Float?
+  shadow_combined_score  Float?
+  shadow_model_score     Float?
+  shadow_predicted_ctr   Float?
+  shadow_trust_score     Float?
+  shadow_confidence      Float?
+  candidate_pool_size    Int?
+  shadow_pool_size       Int?
+  shadow_diverged        Boolean  @default(false)
+  metadata               Json?
+  created_at             DateTime @default(now())
+
+  @@index([created_at])
+  @@index([live_campaign_id, created_at])
+  @@index([shadow_campaign_id, created_at])
+  @@index([ad_unit_id, created_at])
+  @@index([shadow_diverged, created_at])
+  @@map("optimizer_decision_events")
+}
+
+model OptimizerFeedbackEvent {
+  id            String   @id @default(cuid())
+  event_type    String
+  campaign_id   String?
+  ad_unit_id    String?
+  site_code     String?
+  slot          String?
+  country       String?
+  device_target String?
+  platform      String?
+  model_variant String?  @default("live")
+  predicted_ctr Float?
+  trust_score   Float?
+  confidence    Float?
+  model_score   Float?
+  billed_amount Float?
+  metadata      Json?
+  created_at    DateTime @default(now())
+
+  @@index([event_type, created_at])
+  @@index([campaign_id, event_type, created_at])
+  @@index([ad_unit_id, event_type, created_at])
+  @@index([model_variant, event_type, created_at])
+  @@map("optimizer_feedback_events")
+}
+
+model OptimizerModelSnapshot {
+  id               String   @id @default(cuid())
+  model_key        String
+  model_variant    String   @default("live")
+  source           String
+  state_version    Int?
+  events           Float    @default(0)
+  positives        Float    @default(0)
+  ctr              Float    @default(0)
+  bias             Float    @default(0)
+  weight_count     Int      @default(0)
+  calibration_json Json?
+  health_json      Json?
+  metadata         Json?
+  created_at       DateTime @default(now())
+
+  @@index([model_key, created_at])
+  @@index([model_variant, created_at])
+  @@index([source, created_at])
+  @@map("optimizer_model_snapshots")
+}
+
+model SupportTicket {
+  id              String                @id @default(cuid())
+  user_id         String
+  reviewed_by_id  String?
+  subject         String
+  category        String                @default("GENERAL")
+  message         String
+  status          SupportTicketStatus   @default(OPEN)
+  priority        SupportTicketPriority @default(MEDIUM)
+  attachment_url  String?
+  attachment_kind String?
+  attachment_name String?
+  attachment_size Int?
+  admin_note      String?
+  metadata        Json?
+  reviewed_at     DateTime?
+  closed_at       DateTime?
+  created_at      DateTime              @default(now())
+  updated_at      DateTime              @updatedAt
+
+  user        User  @relation("SupportTicketUser", fields: [user_id], references: [id], onDelete: Cascade)
+  reviewed_by User? @relation("SupportTicketReviewer", fields: [reviewed_by_id], references: [id], onDelete: SetNull)
+
+  @@index([user_id, created_at])
+  @@index([status, created_at])
+  @@index([priority, created_at])
+  @@index([reviewed_by_id, created_at])
+  @@map("support_tickets")
+}

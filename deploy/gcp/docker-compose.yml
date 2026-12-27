@@ -1,0 +1,147 @@
+name: zynclick-gcp
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: zynclick-postgres
+    environment:
+      POSTGRES_USER: ${DB_USER:-zynclick}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Must set DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME:-zynclick}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-zynclick} -d ${DB_NAME:-zynclick}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: zynclick-redis
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis_data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  api:
+    build:
+      context: ../..
+      dockerfile: deploy/gcp/Dockerfile.node
+    container_name: zynclick-api
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 3000
+      DATABASE_URL: postgresql://${DB_USER:-zynclick}:${DB_PASSWORD}@postgres:5432/${DB_NAME:-zynclick}
+      DATABASE_URL_FALLBACK: ""
+      DATABASE_URL_EXTERNAL: ""
+      DATABASE_URL_ALTERNATES: ""
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-zynclick}
+      DB_USER: ${DB_USER:-zynclick}
+      DB_PASSWORD: ${DB_PASSWORD}
+      REDIS_URL: redis://redis:6379
+      REDIS_TLS: "false"
+      APP_BASE_URL: ${APP_BASE_URL:-https://api.yourdomain.com}
+      PUBLIC_API_URL: ${PUBLIC_API_URL:-https://api.yourdomain.com}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-https://yourdomain.com}
+      FRONTEND_BASE_URL: ${FRONTEND_BASE_URL:-https://yourdomain.com}
+      PUBLIC_SITE_URL: ${PUBLIC_SITE_URL:-https://yourdomain.com}
+      FRONTEND_API_BASE_URL: ${FRONTEND_API_BASE_URL:-https://api.yourdomain.com}
+      CORS_ORIGINS: ${CORS_ORIGINS:-https://yourdomain.com,https://www.yourdomain.com}
+      JWT_SECRET: ${JWT_SECRET:?Must set JWT_SECRET}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-7d}
+      JWT_ISSUER: ${JWT_ISSUER:-zynclick-api}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-zynclick-app}
+      RECOVERY_API_KEY_SECRET: ${RECOVERY_API_KEY_SECRET:?Must set RECOVERY_API_KEY_SECRET}
+      RATE_LIMIT_MAX: ${RATE_LIMIT_MAX:-120}
+      RATE_LIMIT_WINDOW_MS: ${RATE_LIMIT_WINDOW_MS:-60000}
+      UPLOAD_DIR: ${UPLOAD_DIR:-./uploads}
+      STRICT_LOCAL_UPLOAD_FILE_CHECK: ${STRICT_LOCAL_UPLOAD_FILE_CHECK:-true}
+      RUN_DB_PUSH_ON_STARTUP: ${RUN_DB_PUSH_ON_STARTUP:-true}
+      REQUIRE_DB_ON_STARTUP: ${REQUIRE_DB_ON_STARTUP:-true}
+      REQUIRE_FIREBASE_ON_STARTUP: ${REQUIRE_FIREBASE_ON_STARTUP:-false}
+      FIREBASE_ENABLED: ${FIREBASE_ENABLED:-false}
+      FIREBASE_AUTH_ENABLED: ${FIREBASE_AUTH_ENABLED:-false}
+      FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:-}
+      FIREBASE_DATABASE_URL: ${FIREBASE_DATABASE_URL:-}
+      FIREBASE_STORAGE_BUCKET: ${FIREBASE_STORAGE_BUCKET:-}
+      FIREBASE_WEB_API_KEY: ${FIREBASE_WEB_API_KEY:-}
+      FIREBASE_SERVICE_ACCOUNT_JSON: ${FIREBASE_SERVICE_ACCOUNT_JSON:-}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@zynclick.com}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      ADMIN_NAME: ${ADMIN_NAME:-Admin}
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
+      AI_ENGINE_HOST: ai-engine
+      AI_ENGINE_PORT: 8100
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - api_uploads:/app/uploads
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/health | grep -q '\"status\":\"ok\"' || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+  ai-engine:
+    build:
+      context: ../../apps/api/ai-engine
+      dockerfile: Dockerfile
+    container_name: zynclick-ai-engine
+    depends_on:
+      redis:
+        condition: service_healthy
+    environment:
+      AI_ENGINE_HOST: 0.0.0.0
+      AI_ENGINE_PORT: 8100
+      REDIS_URL: redis://redis:6379
+      BACKEND_BASE_URL: http://api:3000
+    ports:
+      - "127.0.0.1:8100:8100"
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2.9
+    container_name: zynclick-caddy
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      LETSENCRYPT_EMAIL: ${LETSENCRYPT_EMAIL:-admin@yourdomain.com}
+      PUBLIC_HOSTS: ${PUBLIC_HOSTS:-api.yourdomain.com}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  postgres_data:
+  redis_data:
+  api_uploads:
+  caddy_data:
+  caddy_config:

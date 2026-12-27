@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; img-src 'self' data: blob: https:; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firebasestorage.googleapis.com https://firestore.googleapis.com https://www.googleapis.com; form-action 'self'">
+  <meta name="description" content="429 and throttling recovery flow.">
+  <title>ZynClick Network | Rate Limit Error Fix Guide</title>
+  <script src="../app-shell-boot.js"></script>
+    <link rel="stylesheet" href="../styles.css">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="../zynclick-mark.png?v=20260313r15" type="image/png">
+  <link rel="apple-touch-icon" href="../zynclick-mark.png?v=20260313r15">
+  <link rel="manifest" href="/site.webmanifest?v=20260313r15">
+</head>
+<body data-page="workflow-detail">
+  <header class="site-header">
+    <div class="container nav-wrap">
+      <a class="brand" href="../publisher-dashboard.html">ZynClick Network</a>
+      <nav class="nav-links">
+        <a href="../publisher-dashboard.html"><span class="nav-pill">DB</span>Dashboard</a>
+        <a href="error-center.html" class="active"><span class="nav-pill">ER</span>Errors</a>
+        <a href="../workflow-center.html"><span class="nav-pill">WF</span>Workflows</a>
+        <a href="../websites.html"><span class="nav-pill">WS</span>Websites</a>
+                <a href="../inventory.html"><span class="nav-pill">IV</span>Inventory</a>
+                <a href="../ad-units.html"><span class="nav-pill">CP</span>Campaigns</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container dashboard-page">
+    <section class="panel workflow-hero">
+      <p class="workflow-eyebrow">Error Playbook</p>
+      <h3>Rate Limit Error Fix Guide</h3>
+      <p class="muted">Stable error class: <code>RATE_LIMIT_EXCEEDED</code>. Use trace id from API response/logs while escalating.</p>
+      <div class="action-row mt-1">
+        <a class="btn btn-light" href="error-center.html">Back To Error Center</a>
+        <a class="btn btn-light" href="../workflow-center.html">Open Workflow Center</a>
+        <a class="btn btn-dark" href="../settings.html">Open Settings</a>
+      </div>
+    </section>
+
+    <section class="service-grid two-col workflow-blocks">
+      <article class="panel">
+        <h3>Common Root Causes</h3>
+        <ul class="rules-list">
+          <li>Repeated burst requests from same client/session.</li>
+          <li>Aggressive automation hitting auth or verify endpoints.</li>
+          <li>Retry loops without backoff.</li>
+          <li>Shared IP traffic exceeding default burst limits.</li>
+        </ul>
+      </article>
+      <article class="panel">
+        <h3>Fix Sequence</h3>
+        <ol class="quick-step-list">
+          <li>Wait for rate-limit reset window.</li>
+          <li>Implement exponential backoff on retries.</li>
+          <li>Reduce polling frequency in UI/workers.</li>
+          <li>Split high-frequency operations into queued jobs.</li>
+        </ol>
+      </article>
+      <article class="panel">
+        <h3>APIs To Check</h3>
+        <ul class="rules-list">
+          <li><code>/api/auth/login</code></li>
+          <li><code>/api/publishers/websites/:id/final-verify</code></li>
+          <li><code>/api/campaigns</code></li>
+          <li><code>/api/payments/reconcile</code></li>
+        </ul>
+      </article>
+      <article class="panel">
+        <h3>Escalation Template</h3>
+        <p class="muted"><strong>Include:</strong> error code, trace id, affected page, request payload summary, and exact retry time.</p>
+        <p class="muted">Send to <a data-support-mailto href="mailto:support@zynclick.network"><span data-support-email>support@zynclick.network</span></a>.</p>
+      </article>
+    </section>
+  </main>
+
+  <script src="../app-config.js"></script>
+  <script src="../script.js"></script>
+</body>
+</html>
+
+
+
+
+
+
+
+

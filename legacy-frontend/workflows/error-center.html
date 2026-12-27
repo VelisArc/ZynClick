@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; img-src 'self' data: blob: https:; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firebasestorage.googleapis.com https://firestore.googleapis.com https://www.googleapis.com; form-action 'self'">
+  <meta name="description" content="ZynClick structured error and fix center.">
+  <title>ZynClick Network | Error Center</title>
+  <script src="../app-shell-boot.js"></script>
+    <link rel="stylesheet" href="../styles.css">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="../zynclick-mark.png?v=20260313r15" type="image/png">
+  <link rel="apple-touch-icon" href="../zynclick-mark.png?v=20260313r15">
+  <link rel="manifest" href="/site.webmanifest?v=20260313r15">
+</head>
+<body data-page="error-center">
+  <header class="site-header">
+    <div class="container nav-wrap">
+      <a class="brand" href="../publisher-dashboard.html">ZynClick Network</a>
+      <nav class="nav-links">
+        <a href="../publisher-dashboard.html"><span class="nav-pill">DB</span>Dashboard</a>
+        <a href="../websites.html"><span class="nav-pill">WS</span>Websites</a>
+                <a href="../inventory.html"><span class="nav-pill">IV</span>Inventory</a>
+                <a href="../ad-units.html"><span class="nav-pill">CP</span>Campaigns</a>
+        <a href="../workflow-center.html"><span class="nav-pill">WF</span>Workflows</a>
+        <a href="error-center.html" class="active"><span class="nav-pill">ER</span>Errors</a>
+      </nav>
+    </div>
+  </header>
+  <main class="container dashboard-page">
+    <section class="panel workflow-hero">
+      <p class="workflow-eyebrow">Recovery Command Center</p>
+      <h3>Error Categories and Standard Fix Paths</h3>
+      <p class="muted">Use stable error categories instead of guessing. Fix order: Auth &rarr; Website Verification &rarr; Campaign &rarr; Payments &rarr; Delivery.</p>
+      <div class="action-row mt-1">
+        <a class="btn btn-light" href="../workflow-center.html">Open Workflow Center</a>
+        <a class="btn btn-light" href="status.html">System Status Guide</a>
+        <a class="btn btn-dark" href="contact.html">Support Escalation</a>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h3>Dedicated Error Playbooks</h3>
+      <p class="muted">Open the exact error class and follow the listed API checks + fix sequence.</p>
+      <div class="workflow-card-grid">
+        <article class="workflow-card"><h4>Auth Session Errors</h4><p class="muted">Token expiry, forced logout, invalid refresh/session mismatch.</p><a class="btn btn-light" href="auth-error.html">Open Fix Guide</a></article>
+        <article class="workflow-card"><h4>Website Verification Errors</h4><p class="muted">Ownership, sitemap, policy coverage, install snippet detection failures.</p><a class="btn btn-light" href="verification-error.html">Open Fix Guide</a></article>
+        <article class="workflow-card"><h4>Payout Processing Errors</h4><p class="muted">Withdrawal rejection, beneficiary mismatch, provider pending states.</p><a class="btn btn-light" href="payout-error.html">Open Fix Guide</a></article>
+        <article class="workflow-card"><h4>Webhook Delivery Errors</h4><p class="muted">Signature mismatch, unreachable endpoint, duplicate event handling.</p><a class="btn btn-light" href="webhook-error.html">Open Fix Guide</a></article>
+        <article class="workflow-card"><h4>Policy Validation Errors</h4><p class="muted">Campaign blocked due to creative/landing/policy violations.</p><a class="btn btn-light" href="policy-error.html">Open Fix Guide</a></article>
+        <article class="workflow-card"><h4>Rate Limit Errors</h4><p class="muted">429 throttling, burst traffic, retry loop without backoff.</p><a class="btn btn-light" href="rate-limit-error.html">Open Fix Guide</a></article>
+        <article class="workflow-card"><h4>Server Runtime Errors</h4><p class="muted">Unhandled 5xx, dependency timeout, schema/env mismatch.</p><a class="btn btn-light" href="server-error.html">Open Fix Guide</a></article>
+      </div>
+    </section>
+
+    <section class="service-grid two-col workflow-blocks">
+      <article class="panel">
+        <h3>Escalation Data You Must Capture</h3>
+        <ul class="rules-list">
+          <li>Exact error code and message text.</li>
+          <li>Trace ID/request ID from API response headers or logs.</li>
+          <li>Affected page URL and action attempted.</li>
+          <li>Timestamp with timezone and account email.</li>
+        </ul>
+      </article>
+      <article class="panel">
+        <h3>Quick Actions</h3>
+        <div class="action-column">
+          <a class="btn btn-light" href="../websites.html">Go To Websites</a>
+          <a class="btn btn-light" href="../ad-units.html">Go To Campaigns</a>
+          <a class="btn btn-light" href="../payments.html">Go To Payments</a>
+          <a class="btn btn-dark" href="../workflow-center.html">Go To Workflows</a>
+        </div>
+      </article>
+    </section>
+  </main>
+  <script src="../app-config.js"></script>
+  <script src="../script.js"></script>
+</body>
+</html>
+
+
+
+
+
+
+
+

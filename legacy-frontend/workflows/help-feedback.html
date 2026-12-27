@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; img-src 'self' data: blob: https:; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firebasestorage.googleapis.com https://firestore.googleapis.com https://www.googleapis.com; form-action 'self'">
+    <meta name="description" content="ZynClick workspace help guide and feedback center.">
+    <meta name="robots" content="noindex,nofollow,noarchive,noimageindex">
+    <title>ZynClick Network | Help & Feedback</title>
+    <script src="../app-shell-boot.js"></script>
+    <link rel="stylesheet" href="../styles.css">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="../zynclick-mark.png?v=20260313r15" type="image/png">
+  <link rel="apple-touch-icon" href="../zynclick-mark.png?v=20260313r15">
+  <link rel="canonical" href="https://zynclick.online/help-feedback.html">
+  <link rel="manifest" href="/site.webmanifest?v=20260313r15">
+</head>
+
+<body data-page="help-feedback">
+    <header class="site-header">
+        <div class="container nav-wrap">
+            <a class="brand" href="../publisher-dashboard.html">ZynClick Network</a>
+            <nav class="nav-links">
+                <a href="../publisher-dashboard.html"><span class="nav-pill">DB</span>Dashboard</a>
+                <a href="../websites.html"><span class="nav-pill">WS</span>Websites</a>
+                <a href="../ad-units.html"><span class="nav-pill">CP</span>Campaigns</a>
+                <a href="../reports.html"><span class="nav-pill">RP</span>Reports</a>
+                <a href="../payments.html"><span class="nav-pill">PY</span>Payments</a>
+                <a href="../settings.html"><span class="nav-pill">ST</span>Settings</a>
+                <a href="help-feedback.html" class="active"><span class="nav-pill">HF</span>Help</a>
+                <button id="logoutBtn" class="link-btn" type="button">Logout</button>
+            </nav>
+        </div>
+    </header>
+
+    <main class="container dashboard-page">
+        <section class="panel workspace-toolbar" data-workspace-tabs>
+            <div class="workspace-tab-list">
+                <button type="button" class="workspace-tab active" data-workspace-tab-target="help">Help Guide</button>
+                <button type="button" class="workspace-tab" data-workspace-tab-target="feedback">Feedback</button>
+            </div>
+            <p class="workspace-toolbar-note">Open instructions and submit feedback from one clean page.</p>
+        </section>
+
+        <section class="service-grid two-col" data-workspace-panel="help">
+            <article class="panel">
+                <h3>Website Setup Instructions</h3>
+                <ol class="quick-step-list">
+                    <li>Add real domain and optional sitemap in Websites page.</li>
+                    <li>Run domain verification (Auto first, Manual if needed).</li>
+                    <li>Select live ad types before final verification.</li>
+                    <li>Install universal script once before <code>&lt;/body&gt;</code>.</li>
+                    <li>Run final verify and wait for approved status.</li>
+                </ol>
+                <div class="action-row mt-1">
+                    <a class="btn btn-light" href="../websites.html">Open Websites</a>
+                    <a class="btn btn-light" href="../workflow-center.html">Open Workflows</a>
+                </div>
+            </article>
+
+            <article class="panel">
+                <h3>Campaign Studio Instructions</h3>
+                <ol class="quick-step-list">
+                    <li>Set campaign title and description.</li>
+                    <li>Open Custom Design and complete Step 1 Asset.</li>
+                    <li>Complete Step 2 Layout and placements.</li>
+                    <li>Complete Step 3 Final style and preview.</li>
+                    <li>Fill targeting and budget, then list campaign.</li>
+                </ol>
+                <div class="action-row mt-1">
+                    <a class="btn btn-light" href="../ad-units.html">Open Campaigns</a>
+                    <a class="btn btn-light" href="error-center.html">Open Error Center</a>
+                </div>
+            </article>
+        </section>
+
+        <section class="service-grid two-col" data-workspace-panel="feedback" hidden>
+            <article class="panel" id="feedback">
+                <h3>Product Feedback</h3>
+                <p class="muted">Share bugs, UI issues, and feature requests.</p>
+                <form id="workspaceFeedbackForm" class="form-stack">
+                    <label>Full Name
+                        <input name="name" type="text" required placeholder="Your name">
+                    </label>
+                    <label>Email
+                        <input name="email" type="email" required placeholder="you@example.com">
+                    </label>
+                    <label>Experience
+                        <select name="experience" required>
+                            <option value="GREAT">Great</option>
+                            <option value="GOOD" selected>Good</option>
+                            <option value="AVERAGE">Average</option>
+                            <option value="POOR">Poor</option>
+                        </select>
+                    </label>
+                    <label>Rating
+                        <select name="rating" required>
+                            <option value="5">5 - Excellent</option>
+                            <option value="4">4 - Good</option>
+                            <option value="3">3 - Average</option>
+                            <option value="2">2 - Needs Improvement</option>
+                            <option value="1">1 - Poor</option>
+                        </select>
+                    </label>
+                    <label>Message
+                        <textarea name="message" rows="5" maxlength="1000" required placeholder="Write your feedback here"></textarea>
+                    </label>
+                    <button type="submit" class="btn btn-dark">Submit Feedback</button>
+                </form>
+                <p id="workspaceFeedbackMessage" class="subtle mt-1"></p>
+            </article>
+        </section>
+    </main>
+
+    <script src="../app-config.js"></script>
+    <script src="../script.js"></script>
+</body>
+
+</html>
+
+
+
+
+
+
+

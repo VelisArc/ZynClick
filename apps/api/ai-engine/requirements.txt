@@ -1,0 +1,17 @@
+# ZynClick AI Engine - Python Dependencies
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+pydantic==2.10.4
+redis==5.2.1
+httpx==0.28.1
+python-dotenv==1.0.1
+numpy==2.2.1
+
+# Deep Learning (Industry Standard)
+torch==2.5.1
+deepctr-torch==0.2.9
+scikit-learn==1.6.1
+
+# Utilities
+aiofiles==24.1.0
+tenacity==9.0.0

@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; img-src 'self' data: blob: https:; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firebasestorage.googleapis.com https://firestore.googleapis.com https://www.googleapis.com; form-action 'self'">
+  <meta name="description" content="Security event and suspicious activity guidance.">
+  <title>ZynClick Network | Security Activity</title>
+  <script src="../app-shell-boot.js"></script>
+    <link rel="stylesheet" href="../styles.css">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="../zynclick-mark.png?v=20260313r15" type="image/png">
+  <link rel="apple-touch-icon" href="../zynclick-mark.png?v=20260313r15">
+  <link rel="manifest" href="/site.webmanifest?v=20260313r15">
+</head>
+<body data-page="workflow-detail">
+  <header class="site-header">
+    <div class="container nav-wrap">
+      <a class="brand" href="../publisher-dashboard.html">ZynClick Network</a>
+      <nav class="nav-links">
+        <a href="../publisher-dashboard.html"><span class="nav-pill">DB</span>Dashboard</a>
+        <a href="../websites.html"><span class="nav-pill">WS</span>Websites</a>
+                <a href="../inventory.html"><span class="nav-pill">IV</span>Inventory</a>
+                <a href="../ad-units.html"><span class="nav-pill">CP</span>Campaigns</a>
+        <a href="../workflow-center.html"><span class="nav-pill">WF</span>Workflows</a>
+        <a href="error-center.html"><span class="nav-pill">ER</span>Errors</a>
+        <a href="../settings.html"><span class="nav-pill">ST</span>Settings</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container dashboard-page">
+    <section class="panel workflow-hero">
+      <p class="workflow-eyebrow">v2.8.0 Account Workflow</p>
+      <h3>Security Activity</h3>
+      <p class="muted">Track unusual account actions and enforce immediate containment steps.</p>
+      <div class="action-row mt-1">
+        <a class="btn btn-light" href="../settings.html">Open Security Settings</a>
+        <a class="btn btn-light" href="session-management.html">Session Management</a>
+        <a class="btn btn-light" href="auth-error.html">Auth Error Guide</a>
+      </div>
+    </section>
+
+    <section class="service-grid two-col workflow-blocks">
+      <article class="panel">
+        <h3>Control Checklist</h3>
+        <ul class="rules-list">
+          <li>Failed login bursts trigger lock windows.</li>
+          <li>Password change and recovery events are monitored.</li>
+          <li>Token version bump invalidates old sessions.</li>
+          <li>Audit fields are retained for incident review.</li>
+        </ul>
+      </article>
+      <article class="panel">
+        <h3>Execution Order</h3>
+        <ol class="quick-step-list">
+          <li>Review last login and action timestamps.</li>
+          <li>Invalidate all sessions on suspicious event.</li>
+          <li>Rotate credentials and recovery key.</li>
+          <li>Document incident trace ids for support review.</li>
+        </ol>
+      </article>
+    </section>
+  </main>
+
+  <script src="../app-config.js"></script>
+  <script src="../script.js"></script>
+</body>
+</html>
+
+
+
+
+
+
+
+

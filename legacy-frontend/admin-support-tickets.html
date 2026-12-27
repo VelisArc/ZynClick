@@ -1,0 +1,97 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; img-src 'self' data: blob: https:; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firebasestorage.googleapis.com https://firestore.googleapis.com https://www.googleapis.com; form-action 'self'">
+    <meta name="description" content="Admin support ticket review queue.">
+    <title>ZynClick Network | Admin Support Tickets</title>
+    <script src="/app-shell-boot.js?v=20260315r35"></script>
+    <link rel="stylesheet" href="/styles.css?v=20260317r62">
+    <meta name="theme-color" content="#ffffff">
+    <link rel="icon" href="/zynclick-mark.png?v=20260313r15" type="image/png">
+    <link rel="apple-touch-icon" href="/zynclick-mark.png?v=20260313r15">
+    <link rel="manifest" href="/site.webmanifest?v=20260313r15">
+</head>
+
+<body data-page="admin-support-tickets">
+    <header class="site-header">
+        <div class="container nav-wrap">
+            <a class="brand" href="admin-dashboard.html">ZynClick Network</a>
+            <nav class="nav-links">
+                <a href="admin-dashboard.html"><span class="nav-pill">AD</span>Admin Dashboard</a>
+                <a href="admin-users.html"><span class="nav-pill">US</span>Users</a>
+                <a href="admin-publisher-queue.html"><span class="nav-pill">PB</span>Publisher Queue</a>
+                <a href="admin-campaign-queue.html"><span class="nav-pill">CP</span>Campaign Queue</a>
+                <a href="admin-websites.html"><span class="nav-pill">WS</span>Websites</a>
+                <a href="admin-ad-units.html"><span class="nav-pill">DR</span>Delivery Rules</a>
+                <a href="admin-support-tickets.html" class="active"><span class="nav-pill">TK</span>Tickets</a>
+                <a href="settings.html"><span class="nav-pill">PR</span>Profile</a>
+                <button id="logoutBtn" class="link-btn" type="button">Logout</button>
+            </nav>
+        </div>
+    </header>
+
+    <main class="container dashboard-page">
+        <section class="panel">
+            <div class="panel-head">
+                <h3>Support Ticket Queue</h3>
+                <div class="action-row">
+                    <button id="adminSupportTicketsBulkDeleteBtn" class="btn btn-light danger-outline" type="button" disabled>Delete Selected</button>
+                    <button id="adminSupportTicketsRefreshBtn" class="btn btn-dark" type="button">Refresh</button>
+                </div>
+            </div>
+            <div class="admin-filter-bar">
+                <select id="adminSupportTicketsStatus">
+                    <option value="ALL">All Statuses</option>
+                    <option value="OPEN">Open</option>
+                    <option value="IN_REVIEW">In Review</option>
+                    <option value="RESOLVED">Resolved</option>
+                    <option value="CLOSED">Closed</option>
+                </select>
+                <select id="adminSupportTicketsPriority">
+                    <option value="ALL">All Priorities</option>
+                    <option value="LOW">Low</option>
+                    <option value="MEDIUM">Medium</option>
+                    <option value="HIGH">High</option>
+                    <option value="URGENT">Urgent</option>
+                </select>
+                <select id="adminSupportTicketsAttachment">
+                    <option value="ALL">All Attachments</option>
+                    <option value="WITH_FILE">With File</option>
+                    <option value="NO_FILE">No File</option>
+                </select>
+                <input id="adminSupportTicketsSearch" type="search" placeholder="Search ticket, user, subject, or category">
+                <button id="adminSupportTicketsSearchBtn" class="btn btn-light" type="button">Search</button>
+            </div>
+            <p id="adminSupportTicketsLastUpdated" class="muted">Waiting for first sync...</p>
+            <div class="table-wrap">
+                <table class="full-width">
+                    <thead>
+                        <tr>
+                            <th scope="col"><input id="adminSupportTicketsSelectAll" type="checkbox" aria-label="Select all visible tickets"></th>
+                            <th scope="col">Ticket</th>
+                            <th scope="col">User</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">Attachment</th>
+                            <th scope="col">Updated</th>
+                            <th scope="col">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="adminSupportTicketsBody">
+                        <tr>
+                            <td colspan="7" class="empty">Loading support tickets...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <script src="/app-config.js?v=20260312r2"></script>
+    <script src="/script.js?v=20260317r64"></script>
+</body>
+
+</html>
+

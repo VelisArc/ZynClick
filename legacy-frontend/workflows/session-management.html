@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; img-src 'self' data: blob: https:; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firebasestorage.googleapis.com https://firestore.googleapis.com https://www.googleapis.com; form-action 'self'">
+  <meta name="description" content="Session lifecycle and forced logout controls.">
+  <title>ZynClick Network | Session Management</title>
+  <script src="../app-shell-boot.js"></script>
+    <link rel="stylesheet" href="../styles.css">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="../zynclick-mark.png?v=20260313r15" type="image/png">
+  <link rel="apple-touch-icon" href="../zynclick-mark.png?v=20260313r15">
+  <link rel="manifest" href="/site.webmanifest?v=20260313r15">
+</head>
+<body data-page="workflow-detail">
+  <header class="site-header">
+    <div class="container nav-wrap">
+      <a class="brand" href="../publisher-dashboard.html">ZynClick Network</a>
+      <nav class="nav-links">
+        <a href="../publisher-dashboard.html"><span class="nav-pill">DB</span>Dashboard</a>
+        <a href="../websites.html"><span class="nav-pill">WS</span>Websites</a>
+                <a href="../inventory.html"><span class="nav-pill">IV</span>Inventory</a>
+                <a href="../ad-units.html"><span class="nav-pill">CP</span>Campaigns</a>
+        <a href="../workflow-center.html"><span class="nav-pill">WF</span>Workflows</a>
+        <a href="error-center.html"><span class="nav-pill">ER</span>Errors</a>
+        <a href="../settings.html"><span class="nav-pill">ST</span>Settings</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container dashboard-page">
+    <section class="panel workflow-hero">
+      <p class="workflow-eyebrow">v2.8.0 Account Workflow</p>
+      <h3>Session Management</h3>
+      <p class="muted">Control active sessions and protect account from stale or untrusted login tokens.</p>
+      <div class="action-row mt-1">
+        <a class="btn btn-light" href="../settings.html">Open Settings</a>
+        <a class="btn btn-light" href="error-center.html">Auth Error Playbook</a>
+        <a class="btn btn-light" href="../publisher-dashboard.html">Back To Dashboard</a>
+      </div>
+    </section>
+
+    <section class="service-grid two-col workflow-blocks">
+      <article class="panel">
+        <h3>Control Checklist</h3>
+        <ul class="rules-list">
+          <li>Token expiration and refresh flow active.</li>
+          <li>Logout all sessions works for account isolation.</li>
+          <li>Sensitive actions re-authenticate correctly.</li>
+          <li>Unexpected logout events are audited.</li>
+        </ul>
+      </article>
+      <article class="panel">
+        <h3>Execution Order</h3>
+        <ol class="quick-step-list">
+          <li>Review active device/session history.</li>
+          <li>Logout all sessions if account risk is suspected.</li>
+          <li>Login again from trusted device.</li>
+          <li>Update password and rotate recovery key if compromise suspected.</li>
+        </ol>
+      </article>
+    </section>
+  </main>
+
+  <script src="../app-config.js"></script>
+  <script src="../script.js"></script>
+</body>
+</html>
+
+
+
+
+
+
+
+

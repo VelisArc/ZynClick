@@ -1,0 +1,70 @@
+name: zynclick-public
+
+services:
+  ubuntu-app:
+    container_name: zynclick-ubuntu-deploy
+    image: ${DOCKER_IMAGE_NAMESPACE:-zynclicklocal}/zynclick-ubuntu:${DOCKER_IMAGE_TAG:-latest}
+    build:
+      context: ../..
+      dockerfile: Dockerfile.ubuntu
+    restart: unless-stopped
+    stop_grace_period: 90s
+    env_file:
+      - ../../.env.aws
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 3000
+      POSTGRES_PORT: 5432
+      REDIS_PORT: 6379
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      REDIS_URL: redis://127.0.0.1:6379
+      APP_BASE_URL: ${APP_BASE_URL}
+      FRONTEND_BASE_URL: ${FRONTEND_BASE_URL}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL}
+      PUBLIC_SITE_URL: ${PUBLIC_SITE_URL}
+      PUBLIC_API_URL: ${PUBLIC_API_URL}
+      FRONTEND_API_BASE_URL: ${FRONTEND_API_BASE_URL:-}
+      FRONTEND_API_FALLBACK_URLS: ${FRONTEND_API_FALLBACK_URLS:-}
+      PUBLIC_API_FALLBACK_URLS: ${PUBLIC_API_FALLBACK_URLS:-}
+      RUN_DB_PREPARE_FIREBASE_UID: ${RUN_DB_PREPARE_FIREBASE_UID:-true}
+      RUN_DB_PUSH_ON_STARTUP: ${RUN_DB_PUSH_ON_STARTUP:-true}
+    ports:
+      - "127.0.0.1:8080:80"
+      - "127.0.0.1:3001:3000"
+      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - ubuntu_persist:/srv/persist
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1/frontend-health >/dev/null && curl -fsS http://127.0.0.1:3000/health >/dev/null"]
+      interval: 20s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  caddy:
+    container_name: zynclick-public-proxy
+    image: caddy:2.9
+    restart: unless-stopped
+    depends_on:
+      ubuntu-app:
+        condition: service_healthy
+    environment:
+      LETSENCRYPT_EMAIL: ${LETSENCRYPT_EMAIL}
+      PUBLIC_HOSTS: ${PUBLIC_HOSTS:-zynclick.online, www.zynclick.online}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  ubuntu_persist:
+    external: true
+    name: zynclick-ubuntu-persist
+  caddy_data:
+  caddy_config:

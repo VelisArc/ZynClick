@@ -1,4 +1,4 @@
-const DOMPurify = { sanitize: (html) => html }; // Polyfill if not present
+const DOMPurify = window.DOMPurify;
 const STORAGE_KEYS={token:'zynclick_token',user:'zynclick_user',language:'zynclick_language',campaignDraft:'zynclick_campaign_draft_v2'};
 const DEFAULT_PRODUCTION_API_BASE='';
 const DEFAULT_PRODUCTION_API_FALLBACKS=[];
@@ -922,7 +922,7 @@ function normalizeRoleStrict(value){
  return null;
 }
 function normalizeRole(value){return normalizeRoleStrict(value)||'PUBLISHER';}
-function hasActiveSession(){return Boolean(state.token&&state.user);}
+function hasActiveSession(){return Boolean(state.user);}
 function currentSessionRole(){return normalizeRoleStrict(state.user&&state.user.role);}
 function ensureAuthenticatedSession(){
  if(hasActiveSession())return true;
@@ -1413,8 +1413,12 @@ function currentUserInitials(){
 function buildTopbarBellIcon(){
  return '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3.5a4.4 4.4 0 0 0-4.4 4.4v1.35c0 1.24-.38 2.45-1.08 3.47l-.78 1.12a1.15 1.15 0 0 0 .95 1.8h10.78a1.15 1.15 0 0 0 .95-1.8l-.78-1.12a6.02 6.02 0 0 1-1.08-3.47V7.9A4.4 4.4 0 0 0 12 3.5Z" fill="rgba(255,255,255,0.92)" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path><path d="M9.9 18.3a2.25 2.25 0 0 0 4.2 0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path><circle class="notif-badge" cx="18.2" cy="6.1" r="2.3"></circle></svg>';
 }
-function performUserLogout(){
+async function performUserLogout(){
  if(!confirm('Are you sure you want to logout?'))return;
+ try{
+  const response=await fetch('/api/auth/logout',{method:'POST',credentials:'include'});
+  if(!response.ok)throw new Error();
+ }catch{toast('Sign out failed. Please try again.');return;}
  clearSession();
  navigateReplace('login.html');
 }
@@ -2130,7 +2134,7 @@ function ensureNotificationUI(){
  });
 }
 async function refreshNotifications(){
- if(!state.token||!state.user)return;
+ if(!hasActiveSession())return;
  if(typeof document!=='undefined'&&document.visibilityState==='hidden')return;
  const payload=extractData(await request('/api/auth/notifications?limit=25'));
  const items=Array.isArray(payload&&payload.items)?payload.items:[];
@@ -2151,7 +2155,7 @@ async function refreshNotifications(){
  notificationFirstLoadComplete=true;
 }
 function startNotificationCenter(){
- if(!state.token||!state.user)return;
+ if(!hasActiveSession())return;
  ensureNotificationUI();
  if(typeof document!=='undefined'&&document.visibilityState!=='hidden'){
   refreshNotifications().catch(()=>{});
@@ -2174,7 +2178,7 @@ function stopNotificationCenter(){
  if(toggle)toggle.remove();
 }
 function scheduleNotificationCenterStart(){
- if(deferredNotificationStartRequested||!state.token||!state.user)return;
+ if(deferredNotificationStartRequested||!hasActiveSession())return;
  deferredNotificationStartRequested=true;
  const run=()=>{
   deferredNotificationStartRequested=false;
@@ -2200,7 +2204,7 @@ function bindAppVisibilityLifecycle(){
  appVisibilityLifecycleBound=true;
  document.addEventListener('visibilitychange',()=>{
   if(document.visibilityState!=='visible')return;
-  if(state.token&&state.user&&!notificationPollTimer){
+  if(hasActiveSession()&&!notificationPollTimer){
    scheduleNotificationCenterStart();
   }
  });
@@ -2269,7 +2273,7 @@ function bindLoginPage(){
   if(firebaseLoginHint instanceof HTMLElement){
    firebaseLoginHint.textContent=enabled
     ?'Secure login is active. If 2-step verification is enabled in Settings, enter your 2-step code also.'
-    :'Login service is partially configured. Contact support if login fails.';
+    :'Use your registered email and password to sign in.';
   }
   return enabled;
  };
@@ -2407,7 +2411,18 @@ function bindSignupPage(){
  }
  checkApiStatusForAuthPages();
  const form=document.getElementById('signupForm');if(!form)return;
- form.addEventListener('submit',async(e)=>{e.preventDefault();const formEl=getFormFromEvent(e);if(!formEl)return;const v=formToObject(formEl);if(!isChecked(v.accept_agreement)){setMessage('signupMessage','Please accept the agreement to continue.',true);return;}if(!hasFirebaseLoginConfig()){setMessage('signupMessage','Firebase signup is still loading. Refresh once if this message continues.',true);return;}setMessage('signupMessage','Creating your account...',false);try{const firebaseSession=await ensureFirebaseIdentityForSignup(v.email,v.password);const d=extractData(await request('/api/auth/firebase-login',{method:'POST',auth:false,body:{id_token:firebaseSession.idToken,role:'PUBLISHER',allow_account_creation:true}}));const createdName=String(v.name||'').trim();if(createdName&&d?.token){try{await request('/api/auth/me',{method:'PATCH',auth:false,headers:{Authorization:`Bearer ${d.token}`},body:{name:createdName}});}catch{}}safeFormReset(formEl);setMessage('signupMessage','Account created successfully. Please login first to enter your workspace.',false);window.setTimeout(()=>{navigateReplace('login.html?signup=success');},900);}catch(err){setMessage('signupMessage',errMsg(err),true);}finally{hidePageLoader(0);}});
+ form.addEventListener('submit',async(e)=>{e.preventDefault();const formEl=getFormFromEvent(e);if(!formEl)return;const v=formToObject(formEl);if(!isChecked(v.accept_agreement)){setMessage('signupMessage','Please accept the agreement to continue.',true);return;}if(!hasFirebaseLoginConfig()){
+  setMessage('signupMessage','Creating your account...',false);
+  try{
+   await request('/api/auth/register',{method:'POST',auth:false,body:{name:String(v.name||'').trim(),email:v.email,password:v.password,accept_terms:true,accept_privacy:true,accept_cookie_policy:true}});
+   await request('/api/auth/logout',{method:'POST',auth:false});
+   safeFormReset(formEl);
+   setMessage('signupMessage','Account created successfully. Please login first to enter your workspace.',false);
+   window.setTimeout(()=>{navigateReplace('login.html?signup=success');},900);
+  }catch(err){setMessage('signupMessage',errMsg(err),true);}
+  finally{hidePageLoader(0);}
+  return;
+ }setMessage('signupMessage','Creating your account...',false);try{const firebaseSession=await ensureFirebaseIdentityForSignup(v.email,v.password);const d=extractData(await request('/api/auth/firebase-login',{method:'POST',auth:false,body:{id_token:firebaseSession.idToken,role:'PUBLISHER',allow_account_creation:true}}));const createdName=String(v.name||'').trim();if(createdName&&d?.token){try{await request('/api/auth/me',{method:'PATCH',auth:false,headers:{Authorization:`Bearer ${d.token}`},body:{name:createdName}});}catch{}}safeFormReset(formEl);setMessage('signupMessage','Account created successfully. Please login first to enter your workspace.',false);window.setTimeout(()=>{navigateReplace('login.html?signup=success');},900);}catch(err){setMessage('signupMessage',errMsg(err),true);}finally{hidePageLoader(0);}});
 }
 
 function bindPasswordRecoveryPage(){
@@ -4800,7 +4815,7 @@ function bindWebsitesPage(){
    if(!adUnits.length){
     fixedUnitsBox.innerHTML=DOMPurify.sanitize('<p class="muted">No live ad types selected yet. Add them from the website row before or after approval. Universal install code remains the same.</p>');
   }else{
-    fixedUnitsBox.innerHTML=DOMPurify.sanitize(`<p class="muted">Universal install code is stable and shared across all websites in this account. Change only the allowed ad types here); no new install code is generated.</p><div class="summary-status-row mt-1">${adUnits.map((unit)=>{const meta=customAdExperienceMeta(unit);return `<span class="summary-pill ${unit?.is_active?'ok':'missing'}">${esc(meta.formatLabel)}</span>`;}).join('')}</div><div class="integration-adtype-list mt-1">${adUnits.map((unit)=>{const meta=customAdExperienceMeta(unit);return `<article class="integration-adtype-item"><strong>${esc(meta.formatLabel)}</strong><p class="muted">${esc(meta.layoutLabel)} | ${esc(meta.modeLabel)} | ${esc(meta.size)}</p><div>${pill(unit?.is_active?'ACTIVE':'INACTIVE')}</div></article>`;}).join('')}</div>`;
+    fixedUnitsBox.innerHTML=DOMPurify.sanitize(`<p class="muted">Universal install code is stable and shared across all websites in this account. Change only the allowed ad types here. No new install code is generated.</p><div class="summary-status-row mt-1">${adUnits.map((unit)=>{const meta=customAdExperienceMeta(unit);return `<span class="summary-pill ${unit?.is_active?'ok':'missing'}">${esc(meta.formatLabel)}</span>`;}).join('')}</div><div class="integration-adtype-list mt-1">${adUnits.map((unit)=>{const meta=customAdExperienceMeta(unit);return `<article class="integration-adtype-item"><strong>${esc(meta.formatLabel)}</strong><p class="muted">${esc(meta.layoutLabel)} | ${esc(meta.modeLabel)} | ${esc(meta.size)}</p><div>${pill(unit?.is_active?'ACTIVE':'INACTIVE')}</div></article>`;}).join('')}</div>`);
   }
  }
  };
@@ -7162,7 +7177,7 @@ function bindReportsPage(){
   if(reportTrendChart){
    const trendRows=[...rows].sort((a,b)=>String(a?.date||'').localeCompare(String(b?.date||''))).slice(-14);
    const maxValue=trendRows.reduce((max,row)=>Math.max(max,asNumber(row?.revenue,0)),0);
-   reportTrendChart.innerHTML=DOMPurify.sanitize(!trendRows.length?'<p class="muted">No trend chart available for current filters.</p>':trendRows.map((row)=>{const value=asNumber(row?.revenue,0));const height=maxValue>0?Math.max(12,(value/maxValue)*100):12;return `<article class="trend-bar-card"><span class="trend-bar" style="--trend-h:${height.toFixed(2)}%"></span><strong>${esc(row.date||'-')}</strong><small>INR ${esc(value.toFixed(2))}</small></article>`;}).join('');
+   reportTrendChart.innerHTML=DOMPurify.sanitize(!trendRows.length?'<p class="muted">No trend chart available for current filters.</p>':trendRows.map((row)=>{const value=asNumber(row?.revenue,0);const height=maxValue>0?Math.max(12,(value/maxValue)*100):12;return `<article class="trend-bar-card"><span class="trend-bar" style="--trend-h:${height.toFixed(2)}%"></span><strong>${esc(row.date||'-')}</strong><small>INR ${esc(value.toFixed(2))}</small></article>`;}).join(''));
   }
 
   if(reportSummaryHint){
@@ -7188,7 +7203,7 @@ function bindReportsPage(){
  const renderTable=(rows)=>{
   if(!reportsTableBody)return;
   if(!rows.length){reportsTableBody.innerHTML=DOMPurify.sanitize('<tr><td colspan="7" class="empty">No data available for selected filters.</td></tr>');annotateResponsiveTables();return;}
-  reportsTableBody.innerHTML=DOMPurify.sanitize(rows.map((x)=>{const quality=classifyQuality(x));return `<tr><td>${esc(x.date)}</td><td>${esc(asNumber(x.impressions,0).toLocaleString())}</td><td>${esc(asNumber(x.clicks,0).toLocaleString())}</td><td>${esc(asNumber(x.ctr,0).toFixed(2))}%</td><td>INR ${esc(asNumber(x.ecpm,0).toFixed(2))}</td><td>INR ${esc(asNumber(x.revenue,0).toFixed(2))}</td><td><span class="quality-badge ${quality.toLowerCase()}">${esc(qualityLabel(quality))}</span></td></tr>`;}).join('');
+  reportsTableBody.innerHTML=DOMPurify.sanitize(rows.map((x)=>{const quality=classifyQuality(x);return `<tr><td>${esc(x.date)}</td><td>${esc(asNumber(x.impressions,0).toLocaleString())}</td><td>${esc(asNumber(x.clicks,0).toLocaleString())}</td><td>${esc(asNumber(x.ctr,0).toFixed(2))}%</td><td>INR ${esc(asNumber(x.ecpm,0).toFixed(2))}</td><td>INR ${esc(asNumber(x.revenue,0).toFixed(2))}</td><td><span class="quality-badge ${quality.toLowerCase()}">${esc(qualityLabel(quality))}</span></td></tr>`;}).join(''));
   annotateResponsiveTables();
  };
 
@@ -8825,7 +8840,16 @@ window.addEventListener('beforeunload',()=>{
  stopSessionHeartbeat();
 });
 
-function init(){
+async function init(){
+ // Verify the HttpOnly session cookie before using cached profile information.
+ if(PROTECTED_PAGES.has(page)||localStorage.getItem(STORAGE_KEYS.user)){
+  try{
+   const response=await fetch('/api/auth/me',{credentials:'include'});
+   if(!response.ok)throw new Error();
+   const payload=await response.json();
+   saveSession('',extractData(payload));
+  }catch{clearSession();}
+ }
  try{
  bindPageLoader();
  hydrate();

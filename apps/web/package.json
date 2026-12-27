@@ -3,9 +3,11 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "node scripts/legacy-server.cjs",
+    "dev:next": "node scripts/prepare-legacy.cjs && next dev -p 3001",
+    "prebuild": "node scripts/prepare-legacy.cjs",
     "build": "next build",
-    "start": "next start",
+    "start": "node scripts/legacy-server.cjs",
     "lint": "eslint"
   },
   "dependencies": {

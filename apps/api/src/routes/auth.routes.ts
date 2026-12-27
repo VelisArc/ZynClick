@@ -638,6 +638,11 @@ async function clearLoginAttempts(ip: string, email: string): Promise<void> {
 }
 
 export default async function authRoutes(fastify: FastifyInstance) {
+    fastify.post('/api/auth/logout', async (_request, reply) => {
+        reply.clearCookie('zynclick_token', { path: '/' });
+        return reply.send({ success: true });
+    });
+
     fastify.post(
         '/api/auth/admin/bootstrap',
         { preHandler: [validateBody(adminBootstrapSchema)] },

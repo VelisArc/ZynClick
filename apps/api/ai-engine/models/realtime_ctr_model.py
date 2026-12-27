@@ -140,6 +140,15 @@ class TrainingSignal:
     creative_mode: str
     label: int
 
+@dataclass
+class ScoreResult:
+    score: float
+    predicted_ctr: float
+    trust_score: float
+    confidence: float
+    sample_size: float
+    exploration_bonus: float
+
 _state: ModelState | None = None
 _calib: CalibrationProfile | None = None
 _state_loaded_at: float = 0
@@ -241,13 +250,19 @@ async def score_campaign_batch(inputs: list[ScoreInput], variant: str = "live", 
         eb = ucb_a * math.sqrt(math.log(ev+2) / max(imps+1, 1))
         bl = clamp((math.log1p(max(i.bid_amount, 0)) / math.log(151)) * blm, 0.35, 1.8)
         ts = clamp(cctr*68 + conf*32 + (10 if imps >= C.MODEL_MIN_CONFIDENCE_EVENTS else 0) + (1.5 if variant=="shadow" else 0), 1, 100)
-        res[i.campaign_id] = type("ScoreResult", (), {"score": round((cctr*1250 + eb*120 + (18 * csm if imps < 4 else 0)) * bl * swm, 4), "predicted_ctr": round(cctr, 6), "trust_score": round(ts, 2), "confidence": round(conf, 4), "sample_size": round(imps, 2), "exploration_bonus": round(eb, 5)})()
+        res[i.campaign_id] = ScoreResult(
+            score=round((cctr*1250 + eb*120 + (18 * csm if imps < 4 else 0)) * bl * swm, 4),
+            predicted_ctr=round(cctr, 6), trust_score=round(ts, 2), confidence=round(conf, 4),
+            sample_size=round(imps, 2), exploration_bonus=round(eb, 5))
     return res
 
 async def train(sig: TrainingSignal, lr_mult: float = 1.0):
     try:
         st = await load_state(); _apply_time_decay(st); _update(st, sig, lr_mult); await persist_state(st)
-    except Exception as e: logger.warning("train error: %s", e)
+        return True
+    except Exception as e:
+        logger.warning("train error: %s", e)
+        return False
 
 async def get_diagnostics() -> dict:
     st, cal = await load_state(), await load_calibration()

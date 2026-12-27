@@ -6,7 +6,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const rootDir = path.resolve(__dirname, '..');
 const rootEnvFile = path.join(rootDir, '.env');
-const backendEnvFile = path.join(rootDir, 'backend', '.env');
+const backendEnvFile = path.join(rootDir, 'apps', 'api', '.env');
 
 function loadEnvFromFile(filePath) {
   if (!fs.existsSync(filePath)) {
@@ -48,7 +48,7 @@ function isLoopbackHost(value) {
     return (
       hostname === 'localhost' ||
       hostname === '127.0.0.1' ||
-      hostname === '::1'
+      hostname === '::1' || hostname === '[::1]'
     );
   } catch {
     return false;
@@ -149,7 +149,7 @@ async function checkSeoSurface() {
   const sitemapText = await sitemapResponse.text();
   assert(sitemapResponse.ok, 'sitemap.xml failed during SEO check');
   assert(
-    sitemapText.includes('<loc>https://zynclick.online/</loc>'),
+    sitemapText.includes(`<loc>${publicSiteUrl}/</loc>`),
     'sitemap.xml missing homepage URL'
   );
   assert(!sitemapText.includes('signup.html'), 'sitemap.xml should not include signup.html');

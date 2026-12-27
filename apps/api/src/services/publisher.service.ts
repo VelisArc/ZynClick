@@ -20,6 +20,7 @@ import { buildRetentionUntil } from './payment-ledger.service';
 import { invalidateAdUnitResolutionCache } from './ad.service';
 import { writeAuditLog } from './audit.service';
 import { calculateCTR, calculateECPM, generateAdSnippet } from '../utils/helpers';
+import { fetchPublicWebText } from '../utils/public-web-fetch';
 
 const BASE_URL = (
     process.env.APP_BASE_URL ||
@@ -506,9 +507,11 @@ function assertRealDomainWebsite(websiteUrl: string): string {
     return normalizedWebsiteUrl;
 }
 
-function parseSitemapUrls(xml: string): string[] {
+function parseSitemapUrls(xml: string, websiteUrl: string): string[] {
     const urls: string[] = [];
     const seen = new Set<string>();
+    const website = new URL(websiteUrl);
+    const host = website.host.toLowerCase().replace(/^www\./, '');
 
     for (const match of xml.matchAll(URL_LOC_REGEX)) {
         const raw = String(match[1] || '').trim();
@@ -517,7 +520,11 @@ function parseSitemapUrls(xml: string): string[] {
         }
 
         try {
-            const normalized = new URL(raw).toString();
+            const parsed = new URL(raw);
+            if (parsed.host.toLowerCase().replace(/^www\./, '') !== host ||
+                (parsed.protocol !== 'https:' && parsed.protocol !== website.protocol) ||
+                parsed.username || parsed.password) continue;
+            const normalized = parsed.toString();
             if (!seen.has(normalized)) {
                 seen.add(normalized);
                 urls.push(normalized);
@@ -797,27 +804,10 @@ async function ensureVerificationToken(publisherId: string, existingToken: strin
 }
 
 async function fetchTextWithTimeout(url: string, timeoutMs: number = 7000) {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), timeoutMs);
-
     try {
-        const response = await fetch(url, {
-            method: 'GET',
-            signal: controller.signal,
-            headers: {
-                'user-agent': 'ZynClickDomainVerifier/1.0',
-            },
-        });
-
-        if (!response.ok) {
-            return '';
-        }
-
-        return await response.text();
+        return await fetchPublicWebText(url, timeoutMs, isConfiguredSelfHostDomain);
     } catch {
         return '';
-    } finally {
-        clearTimeout(timeout);
     }
 }
 
@@ -896,8 +886,11 @@ async function verifyByAdCodeSnippet(websiteUrl: string, token: string) {
 
 async function verifyByDnsTxt(domain: string, token: string) {
     try {
-        const records = await resolveTxt(domain);
-        const flattened = records.flat().map((item) => item.trim());
+        const results = await Promise.allSettled([
+            resolveTxt(domain), resolveTxt(`_zynclick-verification.${domain}`)
+        ]);
+        const records = results.flatMap(result => result.status === 'fulfilled' ? result.value : []);
+        const flattened = records.map(parts => parts.join('').trim());
         const expected = `zynclick-verification=${token}`;
         const verified = flattened.some(
             (entry) => entry === token || entry.toLowerCase() === expected.toLowerCase()
@@ -955,7 +948,7 @@ async function verifySitemapPolicies(
         };
     }
 
-    const urls = parseSitemapUrls(sitemapContent);
+    const urls = parseSitemapUrls(sitemapContent, websiteUrl);
     if (!urls.length) {
         return {
             verified: false,
@@ -1086,7 +1079,7 @@ async function detectIntegrationSnippetOnWebsite(
     if (sitemapUrl) {
         const sitemapContent = await fetchTextWithTimeout(sitemapUrl);
         if (sitemapContent && looksLikeXmlSitemap(sitemapContent)) {
-            parseSitemapUrls(sitemapContent)
+            parseSitemapUrls(sitemapContent, websiteUrl)
                 .slice(0, 5)
                 .forEach((url) => pages.add(url));
         }
@@ -1123,7 +1116,7 @@ async function scanWebsiteForProhibitedContent(
     if (sitemapUrl) {
         const sitemapContent = await fetchTextWithTimeout(sitemapUrl);
         if (sitemapContent && looksLikeXmlSitemap(sitemapContent)) {
-            parseSitemapUrls(sitemapContent)
+            parseSitemapUrls(sitemapContent, websiteUrl)
                 .filter((url) => !isPolicyLikePageUrl(url))
                 .sort((left, right) => compliancePathPriority(right) - compliancePathPriority(left))
                 .slice(0, 10)
@@ -1219,7 +1212,9 @@ async function evaluateWebsiteCompliance(params: {
 async function verifyByAutomaticRealDomain(
     websiteUrl: string,
     domain: string,
-    sitemapUrl?: string | null
+    sitemapUrl: string | null | undefined,
+    token: string,
+    integrationCode?: string | null
 ): Promise<AutoVerificationResult> {
     const normalizedWebsiteUrl = assertRealDomainWebsite(websiteUrl);
     const homepageProtocol = new URL(normalizedWebsiteUrl).protocol === 'https:' ? 'HTTPS' : 'HTTP';
@@ -1227,22 +1222,29 @@ async function verifyByAutomaticRealDomain(
         assertSitemapMatchesWebsite(normalizedWebsiteUrl, sitemapUrl);
     }
 
-    const dnsResolved = await checkDnsResolution(domain);
-    const html = await fetchTextWithTimeout(normalizedWebsiteUrl);
+    const [dnsResolved, html, ...proofs] = await Promise.all([
+        checkDnsResolution(domain), fetchTextWithTimeout(normalizedWebsiteUrl),
+        verifyByDnsTxt(domain, token), verifyByMetaTag(normalizedWebsiteUrl, token),
+        verifyByAdCodeSnippet(normalizedWebsiteUrl, token),
+        verifyByHtmlFile(normalizedWebsiteUrl, token),
+        verifyByAdsTxt(normalizedWebsiteUrl, token, integrationCode)
+    ] as const);
     const homepageReachable = html.length > 0;
+    const ownershipVerified = proofs.some(proof => proof.verified);
 
     const checks = [
         dnsResolved ? 'DNS resolved' : 'DNS lookup failed',
         homepageReachable
             ? `${homepageProtocol} homepage reachable`
             : `${homepageProtocol} homepage unreachable`,
+        ownershipVerified ? 'Ownership proof verified' : 'Ownership proof required',
         sitemapUrl
             ? 'Sitemap provided (full validation in final verification step)'
             : 'Sitemap not provided',
     ];
 
     return {
-        verified: dnsResolved && homepageReachable,
+        verified: dnsResolved && homepageReachable && ownershipVerified,
         proof_url: normalizedWebsiteUrl,
         note: checks.join('; '),
     };
@@ -1266,6 +1268,9 @@ export async function registerPublisher(
         where: { user_id: userId, domain },
         orderBy: { created_at: 'desc' },
     });
+    if (existing?.status === PublisherStatus.BANNED) {
+        throw new Error('This website is banned. Contact an administrator.');
+    }
     const verificationToken = generateVerificationToken();
     const now = new Date();
     const acceptTerms = options?.accept_terms ?? existing?.terms_accepted ?? false;
@@ -1420,6 +1425,10 @@ export async function updatePublisherWebsite(
 
     if (!publisher) {
         throw new Error('Website not found');
+    }
+
+    if (publisher.status === PublisherStatus.BANNED) {
+        throw new Error('This website is banned. Contact an administrator.');
     }
 
     if (isPublisherArchived(publisher)) {
@@ -1753,7 +1762,7 @@ export async function getWebsiteVerificationInfo(userId: string, publisherId: st
             },
             auto: {
                 mode: 'AUTO',
-                notes: 'Runs DNS + HTTPS checks only. Use final verification for sitemap and install-code checks.',
+                notes: 'Checks DNS, homepage reachability, and an ownership proof. Run final verification for sitemap and install-code checks.',
             },
             final_verification: {
                 api_path: `/api/publishers/websites/${publisher.id}/final-verify`,
@@ -1801,6 +1810,10 @@ export async function verifyPublisherWebsiteDomain(
         throw new Error('Website not found');
     }
 
+    if (publisher.status === PublisherStatus.BANNED) {
+        throw new Error('This website is banned. Contact an administrator.');
+    }
+
     if (isPublisherArchived(publisher)) {
         throw new Error('Website is archived. Restore it before running verification.');
     }
@@ -1824,7 +1837,9 @@ export async function verifyPublisherWebsiteDomain(
         result = await verifyByAutomaticRealDomain(
             publisher.website_url,
             publisher.domain,
-            publisher.sitemap_url
+            publisher.sitemap_url,
+            token,
+            publisher.integration_code
         );
     } else {
         result = await verifyByHtmlFile(publisher.website_url, token);
@@ -1846,7 +1861,8 @@ export async function verifyPublisherWebsiteDomain(
             domain_auto_verified: method === 'AUTO' ? result.verified : false,
             domain_last_verified_at: result.verified ? now : null,
             integration_code: integrationCode,
-            verification_method: method,
+            // Older AUTO checks only tested reachability. Mark the new proof-based check distinctly.
+            verification_method: method === 'AUTO' && result.verified ? 'AUTO_PROOF' : method,
             verification_requested_at: now,
             sitemap_policy_verified: shouldResetDownstreamChecks
                 ? false
@@ -2306,8 +2322,15 @@ export async function performFinalWebsiteVerification(
         throw new Error('Website not found');
     }
 
+    if (publisher.status === PublisherStatus.BANNED || publisher.is_archived) {
+        throw new Error('Banned or archived websites cannot be verified.');
+    }
+
     if (!publisher.domain_verified) {
         throw new Error('Domain verification is required before final verification');
+    }
+    if (publisher.verification_method === 'AUTO') {
+        throw new Error('Run domain verification again to establish ownership proof.');
     }
 
     if (!publisher.integration_code) {

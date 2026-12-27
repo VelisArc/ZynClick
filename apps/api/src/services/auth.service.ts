@@ -7,7 +7,8 @@ const SALT_ROUNDS = 12;
 const NODE_ENV = process.env.NODE_ENV || 'development';
 
 function getRecoveryKeySecret(): string {
-    const configured = process.env.RECOVERY_API_KEY_SECRET || process.env.JWT_SECRET;
+    const configured =
+        process.env.RECOVERY_API_KEY_SECRET || process.env.RECOVERY_API_KEY_SECRET || process.env.JWT_SECRET;
     if (configured && configured.trim()) {
         return configured.trim();
     }
@@ -18,7 +19,8 @@ function getRecoveryKeySecret(): string {
         );
     }
 
-    return crypto.randomBytes(32).toString('hex');
+    // Keep development recovery keys valid across process restarts.
+    return 'zynclick-development-recovery-key-secret';
 }
 
 const RECOVERY_KEY_SECRET = getRecoveryKeySecret();

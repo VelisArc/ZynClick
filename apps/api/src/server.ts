@@ -21,7 +21,7 @@ import { triggerOptimizerCalibrationMaintenance } from './services/optimizer-mai
 import { triggerOfflineRetrainingWorker } from './services/optimizer-retraining-worker.service';
 import { triggerPlatformLifecycleMaintenance } from './services/platform-maintenance.service';
 import { rescanApprovedPublishersDue } from './services/publisher.service';
-import { initKafkaProducer } from './services/events.service';
+import { closeKafkaProducer, initKafkaProducer } from './services/events.service';
 import {
     closeFirebaseAdmin,
     isFirebaseDatabaseConfigured,
@@ -56,9 +56,10 @@ const REDIS_STARTUP_TIMEOUT_MS = Math.max(
 );
 const API_SUCCESS_LOG_SAMPLE_RATE = Math.min(
     Math.max(
-        Number.parseFloat(
-            process.env.API_SUCCESS_LOG_SAMPLE_RATE || (IS_PRODUCTION ? '0.05' : '1')
-        ) || (IS_PRODUCTION ? 0.05 : 1),
+        (() => {
+            const configured = Number.parseFloat(process.env.API_SUCCESS_LOG_SAMPLE_RATE || '');
+            return Number.isFinite(configured) ? configured : IS_PRODUCTION ? 0.05 : 1;
+        })(),
         0
     ),
     1
@@ -240,10 +241,10 @@ let optimizerRetrainingTimer: NodeJS.Timeout | null = null;
 app.get('/login.html', async (request, reply) => {
     const publicBase = getPublicFrontendBaseUrl();
     const query = new URLSearchParams((request.query as Record<string, string>) || {}).toString();
-    const targetPath = `/login.html${query ? `?${query}` : ''}`;
+    const targetPath = `/login${query ? `?${query}` : ''}`;
 
     if (!publicBase) {
-        reply.redirect(targetPath);
+        reply.code(404).send({ error: 'Login page is not configured' });
         return;
     }
 
@@ -251,7 +252,7 @@ app.get('/login.html', async (request, reply) => {
         const target = new URL(targetPath, publicBase.endsWith('/') ? publicBase : `${publicBase}/`);
         reply.redirect(target.toString());
     } catch {
-        reply.redirect(targetPath);
+        reply.code(503).send({ error: 'Login page configuration is invalid' });
     }
 });
 
@@ -705,6 +706,9 @@ async function start() {
         try {
             const firebase = initializeFirebaseAdmin();
             if (!firebase) {
+                if (REQUIRE_FIREBASE_ON_STARTUP) {
+                    throw new Error('Firebase is required but is not configured');
+                }
                 app.log.info(
                     { requireFirebaseOnStartup: REQUIRE_FIREBASE_ON_STARTUP },
                     'Firebase services disabled or not configured'
@@ -759,6 +763,10 @@ async function start() {
             if (REQUIRE_DB_ON_STARTUP) {
                 throw err;
             }
+        }
+
+        if (!dbConnected && REQUIRE_ADMIN_BOOTSTRAP) {
+            throw new Error('Admin bootstrap requires a database connection');
         }
 
         if (dbConnected) {
@@ -822,6 +830,7 @@ async function start() {
 }
 
 async function shutdown(signal: NodeJS.Signals) {
+    if (shuttingDown) return;
     app.log.info({ signal }, 'Shutdown signal received');
     shuttingDown = true;
     const forceExitTimer = setTimeout(() => {
@@ -847,6 +856,12 @@ async function shutdown(signal: NodeJS.Signals) {
             app.server.closeIdleConnections();
         }
         await app.close();
+
+        try {
+            await closeKafkaProducer();
+        } catch (err) {
+            app.log.warn({ err }, 'Kafka producer disconnect failed');
+        }
 
         if (dbConnected) {
             await prisma.$disconnect();

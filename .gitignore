@@ -24,6 +24,8 @@ node_modules
 **/__pycache__/
 *.pyc
 **/.next/
+apps/web/public/legacy/
+apps/web/.env.production
 
 # IDE
 .vscode/

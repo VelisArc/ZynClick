@@ -1,136 +1,69 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { Plus, Search, Filter, MoreHorizontal, Loader2, Play, Pause, AlertCircle } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
 import styles from './campaigns.module.css';
 
-interface Campaign {
-  id: string;
-  title: string;
-  status: string;
-  budget: number;
-  spent: number;
-  impressions: number;
-  clicks: number;
-}
-
+type Campaign = { id: string; title: string; status: string; budget: number; spent: number; _count?: { impressions: number; clicks: number } };
 export default function CampaignsPage() {
-  const [campaigns, setCampaigns] = useState<Campaign[]>([]);
+  const [items, setItems] = useState<Campaign[]>([]);
+  const [query, setQuery] = useState('');
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
-
+  const [error, setError] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const load = useCallback(async () => {
+    setLoading(true); setError('');
+    try {
+      const res = await fetch('/api/campaigns?page=' + page + '&limit=20', { credentials: 'include' });
+      if (!res.ok) throw new Error('Unable to load campaigns');
+      const json = await res.json();
+      setItems(json.data.campaigns || []); setTotal(json.data.total || 0);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Unable to load campaigns'); }
+    finally { setLoading(false); }
+  }, [page]);
   useEffect(() => {
-    const fetchCampaigns = async () => {
-      setLoading(true);
-      try {
-        const res = await fetch('http://localhost:8080/api/campaigns?limit=10', {
-          credentials: 'include'
-        });
-        if (res.ok) {
-          const json = await res.json();
-          // Assuming json.data.campaigns or json.data based on typical fastify pagination schema
-          const data = Array.isArray(json.data) ? json.data : json.data?.items || [];
-          setCampaigns(data);
-        }
-      } catch (err) {
-        console.error('Failed to load campaigns', err);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchCampaigns();
-  }, []);
-
-  const formatCurrency = (num: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(num || 0);
-
-  const getStatusIcon = (status: string) => {
-    switch(status?.toUpperCase()) {
-      case 'ACTIVE': return <Play size={14} className={styles.statusActive} />;
-      case 'PAUSED': return <Pause size={14} className={styles.statusPaused} />;
-      case 'DRAFT': return <AlertCircle size={14} className={styles.statusDraft} />;
-      default: return <div className={styles.statusDot}></div>;
-    }
-  };
-
-  return (
-    <div className={styles.container}>
-      <div className={styles.header}>
-        <div>
-          <h1 className={styles.title}>Campaigns</h1>
-          <p className={styles.subtitle}>Manage your advertising campaigns and monitor performance.</p>
-        </div>
-        <button className={styles.createBtn}>
-          <Plus size={18} />
-          <span>New Campaign</span>
-        </button>
-      </div>
-
-      <div className={styles.tableContainer}>
-        <div className={styles.tableToolbar}>
-          <div className={styles.searchBar}>
-            <Search size={16} className={styles.searchIcon} />
-            <input type="text" placeholder="Search campaigns..." className={styles.searchInput} />
-          </div>
-          <button className={styles.filterBtn}>
-            <Filter size={16} />
-            <span>Filters</span>
-          </button>
-        </div>
-
-        <div className={styles.tableWrapper}>
-          <table className={styles.table}>
-            <thead>
-              <tr>
-                <th>Campaign Name</th>
-                <th>Status</th>
-                <th>Budget</th>
-                <th>Spent</th>
-                <th>Impressions</th>
-                <th>Clicks</th>
-                <th className={styles.actionsCell}></th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                <tr>
-                  <td colSpan={7} className={styles.emptyState}>
-                    <Loader2 className={styles.spinIcon} />
-                  </td>
-                </tr>
-              ) : campaigns.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className={styles.emptyState}>
-                    No campaigns found. Create your first campaign to get started!
-                  </td>
-                </tr>
-              ) : (
-                campaigns.map((camp) => (
-                  <tr key={camp.id} className={styles.tableRow}>
-                    <td className={styles.nameCell}>
-                      <span className={styles.campaignName}>{camp.title}</span>
-                      <span className={styles.campaignId}>{camp.id.substring(0,8)}...</span>
-                    </td>
-                    <td>
-                      <div className={styles.statusBadge}>
-                        {getStatusIcon(camp.status)}
-                        <span>{camp.status || 'UNKNOWN'}</span>
-                      </div>
-                    </td>
-                    <td className={styles.moneyCell}>{formatCurrency(camp.budget)}</td>
-                    <td className={styles.moneyCell}>{formatCurrency(camp.spent || 0)}</td>
-                    <td>{camp.impressions?.toLocaleString() || 0}</td>
-                    <td>{camp.clicks?.toLocaleString() || 0}</td>
-                    <td className={styles.actionsCell}>
-                      <button className={styles.iconBtn}>
-                        <MoreHorizontal size={18} />
-                      </button>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+    let active = true;
+    queueMicrotask(() => { if (active) void load(); });
+    return () => { active = false; };
+  }, [load]);
+  async function create(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setSaving(true); setError('');
+    const form = new FormData(event.currentTarget);
+    try {
+      const res = await fetch('/api/campaigns', { method: 'POST', credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: form.get('title'), image_url: form.get('image_url'),
+          budget: Number(form.get('budget')), bid_amount: Number(form.get('bid_amount')),
+          schedule_mode: 'LONG_RUNNING', start_date: new Date().toISOString(), accept_ad_policy: form.get('policy') === 'on' }) });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.message || 'Campaign creation failed');
+      setCreating(false);
+      if (page === 1) await load(); else setPage(1);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Campaign creation failed'); }
+    finally { setSaving(false); }
+  }
+  const filtered = items.filter(c => c.title.toLowerCase().includes(query.toLowerCase()));
+  return <div className={styles.container}>
+    <div className={styles.header}><h1 className={styles.title}>Campaigns</h1>
+      <button className={styles.createBtn} onClick={() => setCreating(!creating)}>{creating ? 'Cancel' : 'New Campaign'}</button>
     </div>
-  );
+    {error && <p role="alert">{error}</p>}
+    {creating && <form onSubmit={create}>
+      <p><label>Title <input name="title" required minLength={2} maxLength={200} /></label></p>
+      <p><label>Image URL <input name="image_url" type="url" required /></label></p>
+      <p><label>Budget (INR) <input name="budget" type="number" min="0.01" step="0.01" required /></label></p>
+      <p><label>Bid (INR) <input name="bid_amount" type="number" min="0.01" step="0.01" required /></label></p>
+      <p><label><input name="policy" type="checkbox" required /> I accept the ad policy</label></p>
+      <button disabled={saving} className={styles.createBtn}>Submit campaign</button>
+    </form>}
+    <p><input className={styles.searchInput} placeholder="Search this page" value={query} onChange={e => setQuery(e.target.value)} /></p>
+    {loading ? <p>Loading campaigns…</p> : filtered.length === 0 ? <p>No campaigns found.</p> :
+      <table className={styles.table}><thead><tr><th>Title</th><th>Status</th><th>Budget</th><th>Spent</th><th>Impressions</th><th>Clicks</th></tr></thead>
+        <tbody>{filtered.map(c => <tr key={c.id}><td>{c.title}</td><td>{c.status}</td><td>₹{c.budget.toFixed(2)}</td><td>₹{c.spent.toFixed(2)}</td><td>{c._count?.impressions || 0}</td><td>{c._count?.clicks || 0}</td></tr>)}</tbody>
+      </table>}
+    <p><button disabled={page <= 1 || loading} onClick={() => setPage(p => p - 1)}>Previous</button>{' '}
+      <button disabled={page * 20 >= total || loading} onClick={() => setPage(p => p + 1)}>Next</button></p>
+  </div>;
 }

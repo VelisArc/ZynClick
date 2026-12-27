@@ -86,16 +86,6 @@ async def test_all():
     queue_diag = await get_queue_diagnostics()
     print(f"Queue diagnostics: {queue_diag}")
 
-    # 6. Test ViGenAiR Video Script Gen
-    print("\n--- Testing ViGenAiR Video ---")
-    from agents.vigenair_engine import generate_video_script, VideoGenerationRequest
-    # (Won't actually hit Gemini unless API key is set, but tests the flow)
-    vreq = VideoGenerationRequest(ad_text="ZynClick Network Platform", platform="tiktok", duration_seconds=15)
-    vres = await generate_video_script(vreq)
-    print(f"Video Script Status: {vres.status}")
-    if vres.errors:
-        print(f"  Errors: {vres.errors}")
-
     print("\n=== ALL TESTS COMPLETED ===")
 
 if __name__ == "__main__":

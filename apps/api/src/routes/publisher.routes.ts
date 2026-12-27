@@ -203,7 +203,7 @@ export default async function publisherRoutes(fastify: FastifyInstance) {
                     ? await verifyPublisherWebsiteDomain(user.id, publisher.id, 'AUTO')
                     : null;
                 const finalPublisher = auto_verify
-                    ? (await listPublisherWebsites(user.id))[0] ||
+                    ? (await listPublisherWebsites(user.id)).find((site) => site.id === publisher.id) ||
                       verification?.website ||
                       publisher
                     : publisher;
@@ -280,7 +280,7 @@ export default async function publisherRoutes(fastify: FastifyInstance) {
                     ? await verifyPublisherWebsiteDomain(user.id, publisher.id, 'AUTO')
                     : null;
                 const finalPublisher = auto_verify
-                    ? (await listPublisherWebsites(user.id))[0] ||
+                    ? (await listPublisherWebsites(user.id)).find((site) => site.id === publisher.id) ||
                       verification?.website ||
                       publisher
                     : publisher;

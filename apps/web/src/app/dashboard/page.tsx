@@ -1,136 +1,56 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { ArrowUpRight, ArrowDownRight, Eye, MousePointerClick, DollarSign, Activity, Loader2, Megaphone } from 'lucide-react';
 import styles from './overview.module.css';
+import { useDashboardUser } from './user-context';
+
+type Day = { date: string; impressions: number; clicks: number; revenue: number };
+type Report = { summary: { impressions: number; clicks: number; ctr: number; revenue: number; active_campaigns: number }; daily: Day[] };
 
 export default function DashboardOverview() {
-  const [reportData, setReportData] = useState<Record<string, unknown> | null>(null);
-  const [loading, setLoading] = useState(true);
+  const user = useDashboardUser();
+  const isPublisher = user?.role === 'PUBLISHER';
   const [days, setDays] = useState(7);
-
+  const [report, setReport] = useState<Report | null>(null);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
   useEffect(() => {
-    const fetchReport = async () => {
-      setLoading(true);
-      try {
-        const res = await fetch(`http://localhost:8080/api/campaigns/reports?days=${days}`, {
-          credentials: 'include'
-        });
-        if (res.ok) {
-          const json = await res.json();
-          setReportData(json.data);
-        }
-      } catch (err) {
-        console.error('Failed to load report', err);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchReport();
-  }, [days]);
-
-  // Derived stats based on real API response
-  const formatNum = (num: number) => new Intl.NumberFormat('en-US', { notation: 'compact' }).format(num || 0);
-  const formatCurrency = (num: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(num || 0);
-
-  const stats = [
-    { label: 'Total Impressions', value: reportData ? formatNum((reportData as Record<string, unknown>).total_impressions as number) : '-', change: '+0.0%', trend: 'up', icon: Eye, color: 'blue' },
-    { label: 'Total Clicks', value: reportData ? formatNum((reportData as Record<string, unknown>).total_clicks as number) : '-', change: '+0.0%', trend: 'up', icon: MousePointerClick, color: 'purple' },
-    { label: 'Average CTR', value: reportData ? ((reportData as Record<string, unknown>).average_ctr as number * 100).toFixed(2) + '%' : '-', change: '0.0%', trend: 'up', icon: Activity, color: 'orange' },
-    { label: 'Total Spend', value: reportData ? formatCurrency((reportData as Record<string, unknown>).total_spend as number) : '-', change: '+0.0%', trend: 'up', icon: DollarSign, color: 'green' },
-  ];
-
-
-  return (
-    <div className={styles.container}>
-      <div className={styles.header}>
-        <h1 className={styles.title}>Dashboard Overview</h1>
-        <div className={styles.dateSelector}>
-          <select className={styles.select} value={days} onChange={(e) => setDays(Number(e.target.value))}>
-            <option value={7}>Last 7 Days</option>
-            <option value={30}>Last 30 Days</option>
-            <option value={90}>Last 90 Days</option>
-          </select>
-        </div>
-      </div>
-
-      {/* Stats Grid */}
-      <div className={styles.statsGrid}>
-        {loading ? (
-           <div className={styles.loadingState}><Loader2 className={styles.spinIcon} /></div>
-        ) : stats.map((stat, idx) => {
-          const Icon = stat.icon;
-          const isUp = stat.trend === 'up';
-          return (
-            <div key={idx} className={styles.statCard}>
-              <div className={styles.statHeader}>
-                <div className={`${styles.iconWrapper} ${styles[stat.color]}`}>
-                  <Icon size={20} />
-                </div>
-                <div className={`${styles.badge} ${isUp ? styles.badgeUp : styles.badgeDown}`}>
-                  {isUp ? <ArrowUpRight size={14} /> : <ArrowDownRight size={14} />}
-                  <span>{stat.change}</span>
-                </div>
-              </div>
-              <div className={styles.statContent}>
-                <h3 className={styles.statValue}>{stat.value}</h3>
-                <p className={styles.statLabel}>{stat.label}</p>
-              </div>
-              {/* Premium micro-gradient decoration */}
-              <div className={`${styles.statDecoration} ${styles[`decoration-${stat.color}`]}`}></div>
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Main Charts Area */}
-      <div className={styles.chartsGrid}>
-        <div className={styles.mainChart}>
-          <div className={styles.cardHeader}>
-            <h2 className={styles.cardTitle}>Performance Overview</h2>
-          </div>
-          <div className={styles.chartPlaceholder}>
-            <div className={styles.chartGrid}>
-              {/* Fake grid lines */}
-              {[...Array(5)].map((_, i) => <div key={i} className={styles.gridLine}></div>)}
-            </div>
-            {/* Fake wave graphic to simulate dynamic data */}
-            <svg className={styles.waveGraphic} viewBox="0 0 800 200" preserveAspectRatio="none">
-              <defs>
-                <linearGradient id="gradient1" x1="0%" y1="0%" x2="0%" y2="100%">
-                  <stop offset="0%" stopColor="rgba(59, 130, 246, 0.4)" />
-                  <stop offset="100%" stopColor="rgba(59, 130, 246, 0.0)" />
-                </linearGradient>
-              </defs>
-              <path d="M0,150 C150,150 200,50 400,80 C600,110 650,20 800,60 L800,200 L0,200 Z" fill="url(#gradient1)" />
-              <path d="M0,150 C150,150 200,50 400,80 C600,110 650,20 800,60" fill="none" stroke="#3b82f6" strokeWidth="4" />
-            </svg>
-          </div>
-        </div>
-
-        <div className={styles.sideCard}>
-          <div className={styles.cardHeader}>
-            <h2 className={styles.cardTitle}>Active Campaigns</h2>
-            <button className={styles.actionBtn}>View All</button>
-          </div>
-          <div className={styles.list}>
-            {[1, 2, 3, 4].map((item) => (
-              <div key={item} className={styles.listItem}>
-                <div className={styles.itemIcon}>
-                  <Megaphone size={16} />
-                </div>
-                <div className={styles.itemInfo}>
-                  <h4>Q3 Retargeting</h4>
-                  <p>Running • $120.00/day</p>
-                </div>
-                <div className={styles.itemStatus}>
-                  <span className={styles.statusDot}></span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
+    const controller = new AbortController();
+    if (!user) return () => controller.abort();
+    const endpoint = isPublisher ? '/api/publishers/reports' : '/api/campaigns/reports';
+    fetch(endpoint + '?days=' + days, { credentials: 'include', signal: controller.signal })
+      .then(async res => {
+        if (!res.ok) throw new Error('Unable to load report');
+        const json = await res.json();
+        setReport(json.data);
+      }).catch(() => { if (!controller.signal.aborted) { setReport(null); setError('Unable to load report. Please try again.'); } })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [days, isPublisher, user]);
+  const stats = report ? [
+    ['Impressions', report.summary.impressions.toLocaleString()],
+    ['Clicks', report.summary.clicks.toLocaleString()],
+    ['CTR', report.summary.ctr.toFixed(2) + '%'],
+    [isPublisher ? 'Period earnings' : 'Period spend', '₹' + report.summary.revenue.toFixed(2)],
+  ] : [];
+  return <div className={styles.container}>
+    <div className={styles.header}><h1 className={styles.title}>Dashboard Overview</h1>
+      <select className={styles.select} value={days} onChange={e => { setLoading(true); setError(''); setDays(Number(e.target.value)); }}>
+        <option value={7}>Last 7 Days</option><option value={30}>Last 30 Days</option><option value={90}>Last 90 Days</option>
+      </select>
     </div>
-  );
+    {loading && <p>Loading report…</p>}{error && <p role="alert">{error}</p>}
+    {!loading && report && <>
+      <div className={styles.statsGrid}>{stats.map(([label, value]) => <div key={label} className={styles.statCard}>
+        <h2 className={styles.statValue}>{value}</h2><p className={styles.statLabel}>{label}</p>
+      </div>)}</div>
+      <section className={styles.mainChart}><h2>Daily performance</h2>
+        <table style={{ width: '100%', textAlign: 'left' }}><thead><tr><th>Date</th><th>Impressions</th><th>Clicks</th><th>{isPublisher ? 'Earnings' : 'Spend'} (INR)</th></tr></thead>
+          <tbody>{report.daily.map(d => <tr key={d.date}><td>{d.date}</td><td>{d.impressions}</td><td>{d.clicks}</td><td>{d.revenue.toFixed(2)}</td></tr>)}</tbody>
+        </table>
+      </section>
+      {isPublisher ? <p><a href="/dashboard/ad-units">View ad units</a></p> :
+        <p>Active campaigns · {report.summary.active_campaigns} · <a href="/dashboard/campaigns">View campaigns</a></p>}
+    </>}
+  </div>;
 }

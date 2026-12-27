@@ -7,6 +7,7 @@ import styles from './login.module.css';
 export default function LoginPage() {
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
+    const [apiKey, setApiKey] = useState('');
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
 
@@ -16,14 +17,14 @@ export default function LoginPage() {
         setLoading(true);
 
         try {
-            const res = await fetch('http://localhost:8080/api/auth/login', {
+            const res = await fetch('/api/auth/login', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
                 },
                 // Crucial for secure cookies
                 credentials: 'include',
-                body: JSON.stringify({ email, password }),
+                body: JSON.stringify({ email, password, api_key: apiKey.trim() || undefined }),
             });
 
             const data = await res.json();
@@ -95,6 +96,9 @@ export default function LoginPage() {
                         </div>
                     </div>
 
+                    <label>Two-step API key (if enabled)
+                        <input className={styles.input} type="password" value={apiKey} onChange={e => setApiKey(e.target.value)} autoComplete="off" />
+                    </label>
                     <button 
                         type="submit" 
                         className={styles.submitBtn} 

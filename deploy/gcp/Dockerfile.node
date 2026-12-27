@@ -1,4 +1,4 @@
-FROM node:20-alpine AS builder
+FROM node:24-alpine AS builder
 
 RUN apk add --no-cache python3 make g++ openssl
 
@@ -6,6 +6,7 @@ WORKDIR /app
 
 COPY package.json package-lock.json turbo.json ./
 COPY apps/api/package.json apps/api/package.json
+COPY apps/web/package.json apps/web/package.json
 COPY packages/types/package.json packages/types/package.json
 
 RUN npm ci
@@ -13,9 +14,9 @@ RUN npm ci
 COPY packages/types packages/types
 COPY apps/api apps/api
 
-RUN npm run build -w apps/api
+RUN npm run build -w packages/types && npm run build -w apps/api
 
-FROM node:20-alpine
+FROM node:24-alpine
 
 RUN apk add --no-cache openssl
 
@@ -23,10 +24,11 @@ WORKDIR /app
 
 COPY --from=builder /app/apps/api/dist ./dist
 COPY --from=builder /app/apps/api/prisma ./prisma
+COPY --from=builder /app/apps/api/proto ./proto
 COPY --from=builder /app/apps/api/package.json ./package.json
 COPY --from=builder /app/apps/api/scripts ./scripts
 COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /app/packages/types/dist ./node_modules/@zynclick/types/dist
+COPY --from=builder /app/packages/types ./packages/types
 
 RUN npx prisma generate
 

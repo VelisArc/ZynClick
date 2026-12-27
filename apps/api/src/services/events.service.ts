@@ -24,15 +24,25 @@ export async function initKafkaProducer() {
             }
         });
 
-        producer = kafka.producer({
+        const candidate = kafka.producer({
             allowAutoTopicCreation: true,
             transactionTimeout: 30000
         });
 
-        await producer.connect();
+        await candidate.connect();
+        producer = candidate;
         console.log('[Kafka] Producer connected successfully.');
     } catch (_err) {
         console.error('[Kafka] Failed to connect producer:', _err);
+    }
+}
+
+export async function closeKafkaProducer(): Promise<void> {
+    const activeProducer = producer;
+    producer = null;
+    kafka = null;
+    if (activeProducer) {
+        await activeProducer.disconnect();
     }
 }
 

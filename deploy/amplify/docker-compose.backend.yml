@@ -1,0 +1,96 @@
+name: zynclick-amplify-backend
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: zynclick
+      POSTGRES_DB: zynclick
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Run bootstrap.sh first}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U zynclick -d zynclick"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  redis:
+    image: redis:7-alpine
+    volumes:
+      - redis_data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  init:
+    image: zynclick-amplify-api:local
+    profiles: ["tools"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://zynclick:${DB_PASSWORD}@postgres:5432/zynclick
+    command: ["./node_modules/.bin/prisma", "db", "push", "--skip-generate"]
+  api:
+    image: zynclick-amplify-api:local
+    build:
+      context: ../..
+      dockerfile: deploy/gcp/Dockerfile.node
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 3000
+      DATABASE_URL: postgresql://zynclick:${DB_PASSWORD}@postgres:5432/zynclick
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:?Run bootstrap.sh first}
+      COOKIE_SECRET: ${COOKIE_SECRET:?Run bootstrap.sh first}
+      RECOVERY_API_KEY_SECRET: ${RECOVERY_API_KEY_SECRET:?Run bootstrap.sh first}
+      REQUIRE_DB_ON_STARTUP: "true"
+      PUBLIC_API_URL: https://${API_HOST:?Set API_HOST}
+      APP_BASE_URL: https://${API_HOST}
+      PUBLIC_SITE_URL: ${FRONTEND_URL:?Set FRONTEND_URL}
+      PUBLIC_BASE_URL: ${FRONTEND_URL}
+      FRONTEND_BASE_URL: ${FRONTEND_URL}
+      CORS_ORIGINS: ${FRONTEND_URL},https://${API_HOST}
+      FIREBASE_ENABLED: "false"
+      FIREBASE_AUTH_ENABLED: "false"
+      FIREBASE_AUTH_ONLY: "false"
+      KAFKA_ENABLED: "false"
+      UPLOAD_DIR: /app/uploads
+    volumes:
+      - uploads:/app/uploads
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/health | grep -q '\"status\":\"ok\"'"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+  caddy:
+    image: caddy:2.9
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      API_HOST: ${API_HOST}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    restart: unless-stopped
+volumes:
+  postgres_data:
+  redis_data:
+  uploads:
+  caddy_data:
+  caddy_config:

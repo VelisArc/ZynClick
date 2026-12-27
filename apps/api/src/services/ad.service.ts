@@ -779,6 +779,8 @@ type ImpressionTokenPayload = {
 };
 
 type ClickContextPayload = {
+    cid: string;
+    uid: string;
     i?: string[];
     h?: number;
     n: string;
@@ -803,6 +805,7 @@ type ResolvedAdUnit = {
         domain: string;
         status: PublisherStatus;
         domain_verified: boolean;
+        verification_method: string | null;
         integration_code: string | null;
     };
 };
@@ -1041,8 +1044,9 @@ function decodeImpressionToken(rawToken: string): ImpressionTokenPayload | null 
         return null;
     }
 
-    const [body, signature] = token.split('.', 2);
-    if (!body || !signature) {
+    const parts = token.split('.');
+    const [body, signature] = parts;
+    if (parts.length !== 2 || !body || !signature) {
         return null;
     }
 
@@ -1120,8 +1124,9 @@ function decodeClickContext(rawToken?: string): ClickContextPayload | null {
         return null;
     }
 
-    const [body, signature] = token.split('.', 2);
-    if (!body || !signature) {
+    const parts = token.split('.');
+    const [body, signature] = parts;
+    if (parts.length !== 2 || !body || !signature) {
         return null;
     }
 
@@ -1148,7 +1153,9 @@ function decodeClickContext(rawToken?: string): ClickContextPayload | null {
         }
 
         const nonce = String(parsed.n || '').trim();
-        if (!nonce) {
+        const cid = String(parsed.cid || '').trim();
+        const uid = String(parsed.uid || '').trim();
+        if (!nonce || !cid || !uid) {
             return null;
         }
 
@@ -1160,6 +1167,8 @@ function decodeClickContext(rawToken?: string): ClickContextPayload | null {
             : [];
 
         return {
+            cid,
+            uid,
             i: interests,
             h: clamp(Number(parsed.h || 0), 0, 1),
             n: nonce,
@@ -1170,23 +1179,35 @@ function decodeClickContext(rawToken?: string): ClickContextPayload | null {
     }
 }
 
-async function reserveViewableImpressionNonce(nonce: string): Promise<boolean> {
+const localEventNonces = new Map<string, number>();
+const MAX_LOCAL_EVENT_NONCES = 10000;
+
+async function reserveEventNonce(kind: string, nonce: string, expiresAt: number): Promise<boolean> {
     const safeNonce = String(nonce || '').trim();
-    if (!safeNonce) {
+    const now = Math.floor(Date.now() / 1000);
+    if (!safeNonce || !Number.isFinite(expiresAt) || expiresAt < now) {
         return false;
     }
 
+    const key = `ad:${kind}:${safeNonce}`;
+    const ttl = Math.max(
+        kind === 'viewable-impression' ? VIEWABLE_IMPRESSION_DEDUPE_SECONDS : 1,
+        Math.ceil(expiresAt - now + 1)
+    );
     try {
-        const key = `ad:viewable-impression:${safeNonce}`;
-        const result = await redis.set(
-            key,
-            '1',
-            'EX',
-            VIEWABLE_IMPRESSION_DEDUPE_SECONDS,
-            'NX'
-        );
+        const result = await redis.set(key, '1', 'EX', ttl, 'NX');
         return result === 'OK';
     } catch {
+        // Production billing requires a shared replay guard.
+        if (IS_PRODUCTION) return false;
+        const nowMs = Date.now();
+        for (const [entry, expiry] of localEventNonces) {
+            if (expiry <= nowMs) localEventNonces.delete(entry);
+        }
+        if (localEventNonces.has(key) || localEventNonces.size >= MAX_LOCAL_EVENT_NONCES) {
+            return false;
+        }
+        localEventNonces.set(key, nowMs + ttl * 1000);
         return true;
     }
 }
@@ -1556,6 +1577,7 @@ async function resolveAdUnit(
                 status: PublisherStatus.APPROVED,
                 domain_verified: true,
                 is_archived: false,
+                OR: [{ verification_method: null }, { verification_method: { not: 'AUTO' } }],
             },
             select: { domain: true },
             take: 100,
@@ -1588,6 +1610,7 @@ async function resolveAdUnit(
                 domain: true,
                 status: true,
                 domain_verified: true,
+                verification_method: true,
                 integration_code: true,
             },
         },
@@ -1614,6 +1637,7 @@ async function resolveAdUnit(
 
         if (
             !adUnit.publisher.domain_verified ||
+            adUnit.publisher.verification_method === 'AUTO' ||
             adUnit.publisher.status !== PublisherStatus.APPROVED ||
             !adUnit.publisher.integration_code
         ) {
@@ -1650,6 +1674,7 @@ async function resolveAdUnit(
             status: PublisherStatus.APPROVED,
             domain_verified: true,
             is_archived: false,
+            OR: [{ verification_method: null }, { verification_method: { not: 'AUTO' } }],
         },
     };
 
@@ -3781,6 +3806,8 @@ export async function serveAd(
     const winnerMode = detectCreativeMode(winner.target_url);
     const winnerTarget = toPublicTargetUrl(winner.target_url);
     const clickContextToken = encodeClickContext({
+        cid: winner.id,
+        uid: adUnit.id,
         i: contextInterests.slice(0, 8),
         h: mergedHistoryStrength,
         n: crypto.randomBytes(8).toString('base64url'),
@@ -4222,7 +4249,11 @@ export async function recordViewableImpression(
         return { recorded: false, reason: 'token_mismatch' };
     }
 
-    const nonceReserved = await reserveViewableImpressionNonce(tokenPayload.n);
+    const nonceReserved = await reserveEventNonce(
+        'viewable-impression',
+        tokenPayload.n,
+        tokenPayload.exp
+    );
     if (!nonceReserved) {
         return { recorded: false, reason: 'duplicate' };
     }
@@ -4241,6 +4272,7 @@ export async function recordViewableImpression(
                         user_id: true,
                         status: true,
                         domain_verified: true,
+                        verification_method: true,
                         is_archived: true,
                     },
                 },
@@ -4265,7 +4297,7 @@ export async function recordViewableImpression(
         adUnit.is_archived ||
         adUnit.publisher.is_archived ||
         adUnit.publisher.status !== PublisherStatus.APPROVED ||
-        !adUnit.publisher.domain_verified
+        !adUnit.publisher.domain_verified || adUnit.publisher.verification_method === 'AUTO'
     ) {
         return { recorded: false, reason: 'publisher_inactive' };
     }
@@ -4395,9 +4427,11 @@ export async function handleClick(
 
     let adUnitCategory = campaign.category;
     let publisherUserIdForClick: string | null = null;
-    let trustedClick = true;
-    let clickPlacementKey = `${String(campaign.platform || 'WEB').toUpperCase()}:DISPLAY:CLICK`;
     const clickContext = decodeClickContext(contextToken);
+    let trustedClick = Boolean(
+        adUnitId && clickContext && clickContext.cid === campaignId && clickContext.uid === adUnitId
+    );
+    let clickPlacementKey = `${String(campaign.platform || 'WEB').toUpperCase()}:DISPLAY:CLICK`;
     const clickInterests = Array.from(
         new Set([...(clickContext?.i || []), ...inferInterestsFromUrl(referer)])
     ).slice(0, 8);
@@ -4410,8 +4444,7 @@ export async function handleClick(
         trustedClick = false;
     }
 
-    const clickRateAllowed = await consumeClickPermit(campaignId, adUnitId, ip);
-    if (!clickRateAllowed) {
+    if (trustedClick && !(await consumeClickPermit(campaignId, adUnitId, ip))) {
         trustedClick = false;
     }
 
@@ -4430,12 +4463,22 @@ export async function handleClick(
                         integration_code: true,
                         user_id: true,
                         is_archived: true,
+                        status: true,
+                        domain_verified: true,
+                        verification_method: true,
                     },
                 },
             },
         });
         if (adUnit) {
-            if (adUnit.is_archived || adUnit.publisher.is_archived) {
+            if (
+                adUnit.is_archived ||
+                adUnit.publisher.is_archived ||
+                adUnit.publisher.status !== PublisherStatus.APPROVED ||
+                !adUnit.publisher.domain_verified ||
+                adUnit.publisher.verification_method === 'AUTO' ||
+                adUnit.platform !== campaign.platform
+            ) {
                 trustedClick = false;
             }
             adUnitCategory = adUnit.category;
@@ -4453,6 +4496,7 @@ export async function handleClick(
                             status: PublisherStatus.APPROVED,
                             domain_verified: true,
                             is_archived: false,
+                            OR: [{ verification_method: null }, { verification_method: { not: 'AUTO' } }],
                         },
                         select: { domain: true },
                         take: 100,
@@ -4468,6 +4512,14 @@ export async function handleClick(
         } else {
             trustedClick = false;
         }
+    }
+
+    if (
+        trustedClick &&
+        clickContext &&
+        !(await reserveEventNonce('click', clickContext.n, clickContext.exp))
+    ) {
+        trustedClick = false;
     }
 
     if (trustedClick) {
@@ -4516,23 +4568,10 @@ export async function handleClick(
         );
         const { publisherShare, platformFee } = splitBilledAmount(billedAmount);
 
-        // ── ENTERPRISE UPGRADE: Fire & Forget Big Data Event Stream ──
-        streamAdEvent({
-            campaign_id: campaignId,
-            ad_unit_id: adUnitId || '',
-            event_type: 'click',
-            visitor_id: '',
-            network_user_key: safeNetworkUserKey || '',
-            ip_address: ip,
-            user_agent: userAgent || '',
-            timestamp: Date.now(),
-            fraud_score: 0.0 // Could be derived from Datadog/Maxmind later
-        }).catch(() => {});
-
-        prisma.$transaction(async (tx) => {
+        const clickStored = await prisma.$transaction(async (tx) => {
             if (billedAmount > 0) {
                 if (campaign.spent + billedAmount > campaign.budget + 1e-9) {
-                    return;
+                    return false;
                 }
                 const updated = await tx.campaign.updateMany({
                     where: {
@@ -4543,8 +4582,13 @@ export async function handleClick(
                     data: { spent: { increment: billedAmount } },
                 });
                 if (updated.count === 0) {
-                    return;
+                    return false;
                 }
+            } else if (!(await tx.campaign.findFirst({
+                where: { id: campaignId, status: CampaignStatus.ACTIVE },
+                select: { id: true },
+            }))) {
+                return false;
             }
 
             const createdClick = await tx.click.create({
@@ -4598,9 +4642,24 @@ export async function handleClick(
                     },
                 });
             }
+            return true;
         }).catch((err) => {
             logAdServiceError('Click logging error', err);
+            return false;
         });
+        if (!clickStored) return toPublicTargetUrl(campaign.target_url);
+
+        streamAdEvent({
+            campaign_id: campaignId,
+            ad_unit_id: adUnitId || '',
+            event_type: 'click',
+            visitor_id: '',
+            network_user_key: safeNetworkUserKey || '',
+            ip_address: ip,
+            user_agent: userAgent || '',
+            timestamp: Date.now(),
+            fraud_score: 0.0
+        }).catch(() => {});
         recordOptimizerFeedbackEvent({
             eventType: 'click',
             campaignId,

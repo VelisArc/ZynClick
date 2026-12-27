@@ -1168,6 +1168,13 @@ function updateModelState(
     state.training_loss_ema = state.training_loss_ema * 0.995 + loss * 0.005;
 }
 
+// Reuse connections across requests so RTB traffic does not create a pool per auction.
+const aiDispatcher = new Agent({
+    keepAliveTimeout: 10000,
+    keepAliveMaxTimeout: 15000,
+    connections: 500,
+});
+
 export async function scoreCampaignBatch(
     inputs: RealtimeModelScoreInput[],
     options?: RealtimeModelScoreOptions
@@ -1177,15 +1184,8 @@ export async function scoreCampaignBatch(
     }
 
     const variant = options?.variant || 'live';
-    const ucbAlphaMultiplier = clamp(Number(options?.ucbAlphaMultiplier || 1), 0.25, 4);
+    const ucbAlphaMultiplier = clamp(Number(options?.ucbAlphaMultiplier ?? 1), 0.25, 4);
 
-    // ── PERFORMANCE UPGRADE: HTTP Keep-Alive Agent & Circuit Breaker ──
-    const globalDispatcher = new Agent({
-        keepAliveTimeout: 10000,
-        keepAliveMaxTimeout: 15000,
-        connections: 500, // Max concurrent connections to Python engine
-    });
-    
     // Simple Circuit Breaker state
     const circuit = globalThis.__zynclickCircuit || { failures: 0, lastFailure: 0 };
     globalThis.__zynclickCircuit = circuit;
@@ -1195,51 +1195,55 @@ export async function scoreCampaignBatch(
             const aiEngineUrl = process.env.AI_ENGINE_URL || 'http://127.0.0.1:8100';
             const response = await fetch(`${aiEngineUrl}/api/ai/score`, {
                 method: 'POST',
-                dispatcher: globalDispatcher,
+                dispatcher: aiDispatcher,
                 headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
+                body: JSON.stringify({
                 inputs: inputs.map(input => ({
                     campaign_id: input.campaignId,
-                    category: input.campaignCategory,
-                    country: "US", // Can be dynamic
-                    device_type: input.deviceTarget,
-                    os: input.platform,
-                    interest_tag: input.interests[0] || "none",
-                    user_hour: new Date().getUTCHours(),
-                    budget_velocity: 1.0, // Can be dynamic
+                    campaign_category: input.campaignCategory,
+                    ad_unit_category: input.adUnitCategory,
+                    device_target: input.deviceTarget,
+                    platform: input.platform,
+                    creative_mode: input.creativeMode,
+                    interests: input.interests,
                     bid_amount: input.bidAmount
                 })),
                 variant,
-                ucb_alpha_multiplier: ucbAlphaMultiplier
+                ucb_alpha_multiplier: ucbAlphaMultiplier,
+                empirical_blend_offset: options?.empiricalBlendOffset ?? 0,
+                bid_lift_multiplier: options?.bidLiftMultiplier ?? 1,
+                score_weight_multiplier: options?.scoreWeightMultiplier ?? 1,
+                cold_start_multiplier: options?.coldStartBoostMultiplier ?? 1
             }),
             signal: AbortSignal.timeout(100), // Max 100ms latency for real-time ads
         });
 
         if (response.ok) {
-            // Reset circuit breaker on success
-            circuit.failures = 0;
             const data = await response.json();
             if (data.scores && Object.keys(data.scores).length > 0) {
                 // Map DeepCTR results back to RealtimeModelScore format
                 const result: Record<string, RealtimeModelScore> = {};
                 for (const input of inputs) {
                     const pyScore = data.scores[input.campaignId];
-                    if (pyScore) {
+                    if (pyScore && [pyScore.score, pyScore.p_click, pyScore.ucb_bonus].every(Number.isFinite)
+                        && pyScore.p_click >= 0 && pyScore.p_click <= 1) {
                         result[input.campaignId] = {
                             score: Number.parseFloat(Number(pyScore.score).toFixed(4)),
                             predicted_ctr: Number.parseFloat(Number(pyScore.p_click).toFixed(6)),
-                            trust_score: 95.0, // High trust for Deep Learning
-                            confidence: 0.9,
-                            sample_size: 1000,
+                            trust_score: Number.isFinite(pyScore.trust_score) ? pyScore.trust_score : 1,
+                            confidence: Number.isFinite(pyScore.confidence) ? pyScore.confidence : 0,
+                            sample_size: Number.isFinite(pyScore.sample_size) ? pyScore.sample_size : 0,
                             exploration_bonus: Number.parseFloat(Number(pyScore.ucb_bonus).toFixed(5)),
                         };
                     }
                 }
                 // If we got valid results, return them immediately!
-                if (Object.keys(result).length === inputs.length) {
+                if (Object.keys(result).length === new Set(inputs.map(input => input.campaignId)).size) {
+                    circuit.failures = 0;
                     return result;
                 }
             }
+            throw new Error('AI engine returned an incomplete or invalid score batch');
         } else {
             circuit.failures += 1;
             circuit.lastFailure = Date.now();
@@ -1336,13 +1340,14 @@ export async function trainRealtimeModel(
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 campaign_id: signal.campaignId,
-                category: signal.campaignCategory,
-                country: "US", // Can be passed from req
-                device_type: signal.deviceTarget,
-                os: signal.platform,
-                interest_tag: signal.interests[0] || "none",
-                is_click: signal.label === 1,
+                campaign_category: signal.campaignCategory,
+                ad_unit_category: signal.adUnitCategory,
+                device_target: signal.deviceTarget,
+                platform: signal.platform,
+                creative_mode: signal.creativeMode,
+                interests: signal.interests,
                 label: signal.label,
+                lr_multiplier: options?.learningRateMultiplier ?? 1,
                 dwell_time_ms: signal.dwellTimeMs || 1500,
                 user_agent: signal.userAgent || "user",
                 ip: signal.ip || "unknown"

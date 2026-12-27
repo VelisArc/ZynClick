@@ -26,7 +26,7 @@ def _clamp(v: float, lo: float, hi: float) -> float:
 AI_ENGINE_HOST = os.getenv("AI_ENGINE_HOST", "0.0.0.0")
 AI_ENGINE_PORT = _int("AI_ENGINE_PORT", 8100)
 REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379")
-BACKEND_BASE_URL = os.getenv("BACKEND_BASE_URL", "http://localhost:4000")
+BACKEND_BASE_URL = os.getenv("BACKEND_BASE_URL", "http://localhost:3000")
 
 # ── CTR Model Hyperparameters ────────────────────────────────────
 BASE_LEARNING_RATE = 0.062

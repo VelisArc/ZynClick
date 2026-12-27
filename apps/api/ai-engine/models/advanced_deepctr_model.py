@@ -17,6 +17,7 @@ import os
 import time
 import hashlib
 import asyncio
+import threading
 import torch
 import torch.nn as nn
 import numpy as np
@@ -28,15 +29,16 @@ logger = logging.getLogger(__name__)
 
 # Device Configuration
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
-WEIGHTS_PATH = os.path.join(os.path.dirname(__file__), "deepfm_weights.pth")
+WEIGHTS_PATH = os.path.join(os.path.dirname(__file__), "deepfm_weights_v2.pth")
 
 class GlobalDeepCTREngine:
     def __init__(self):
         logger.info(f"Initializing Production DeepFM Engine on {DEVICE}...")
-        self.redis = get_redis()
         self.model = None
         self.feature_columns = None
         self.feature_names = None
+        self.model_lock = threading.RLock()
+        self.checkpoint_loaded = False
         
         # Training state
         self.training_batch = []
@@ -102,6 +104,7 @@ class GlobalDeepCTREngine:
         if os.path.exists(WEIGHTS_PATH):
             try:
                 self.model.load_state_dict(torch.load(WEIGHTS_PATH, map_location=DEVICE))
+                self.checkpoint_loaded = True
                 logger.info(f"Loaded existing DeepFM weights from {WEIGHTS_PATH}")
             except Exception as e:
                 logger.error(f"Failed to load weights: {e}. Starting fresh.")
@@ -111,7 +114,10 @@ class GlobalDeepCTREngine:
     def save_weights(self):
         """Save model weights to disk safely."""
         try:
-            torch.save(self.model.state_dict(), WEIGHTS_PATH)
+            temporary_path = WEIGHTS_PATH + ".tmp"
+            torch.save(self.model.state_dict(), temporary_path)
+            os.replace(temporary_path, WEIGHTS_PATH)
+            self.checkpoint_loaded = True
             logger.info(f"DeepFM weights saved to {WEIGHTS_PATH}")
         except Exception as e:
             logger.error(f"Failed to save weights: {e}")
@@ -137,10 +143,11 @@ class GlobalDeepCTREngine:
             
         # 3. IP Click Capping (Strict 3 clicks per min)
         if is_click and ip != "unknown":
+            redis = await get_redis()
             key = f"anti_fraud:ip_clicks:{ip}"
-            clicks_last_minute = await self.redis.incr(key)
+            clicks_last_minute = await redis.incr(key)
             if clicks_last_minute == 1:
-                await self.redis.expire(key, 60)
+                await redis.expire(key, 60)
             if clicks_last_minute > 3:
                 return False
                 
@@ -154,14 +161,17 @@ class GlobalDeepCTREngine:
         
         for cand in candidates:
             model_input["campaign_id"].append(self._stable_hash(cand.get("campaign_id", "0"), self.vocab_sizes["campaign_id"]))
-            model_input["category"].append(self._stable_hash(cand.get("category", "gen"), self.vocab_sizes["category"]))
+            category = "|".join(str(cand.get(key, "GENERAL")) for key in
+                                ("campaign_category", "ad_unit_category", "platform", "creative_mode"))
+            interests = cand.get("interests") or []
+            model_input["category"].append(self._stable_hash(category, self.vocab_sizes["category"]))
             model_input["country"].append(self._stable_hash(cand.get("country", "US"), self.vocab_sizes["country"]))
-            model_input["device_type"].append(self._stable_hash(cand.get("device_type", "desktop"), self.vocab_sizes["device_type"]))
-            model_input["os"].append(self._stable_hash(cand.get("os", "windows"), self.vocab_sizes["os"]))
-            model_input["interest_tag"].append(self._stable_hash(cand.get("interest_tag", "none"), self.vocab_sizes["interest_tag"]))
+            model_input["device_type"].append(self._stable_hash(cand.get("device_target", "ALL"), self.vocab_sizes["device_type"]))
+            model_input["os"].append(self._stable_hash(cand.get("platform", "WEB"), self.vocab_sizes["os"]))
+            model_input["interest_tag"].append(self._stable_hash("|".join(sorted(interests)) or "none", self.vocab_sizes["interest_tag"]))
             
             # Continuous dense features
-            model_input["user_hour"].append(float(cand.get("user_hour", 12.0) / 24.0))
+            model_input["user_hour"].append(float(time.gmtime().tm_hour / 24.0))
             model_input["budget_velocity"].append(float(cand.get("budget_velocity", 1.0)))
             
             # Ad Age (Freshness)
@@ -169,8 +179,22 @@ class GlobalDeepCTREngine:
             age_hours = (current_time - created_at) / 3600.0
             model_input["ad_age_hours"].append(float(age_hours / 720.0)) # Normalize to 1 month
 
-        tensor_inputs = {k: torch.tensor(v).to(DEVICE) for k, v in model_input.items()}
-        return tensor_inputs
+        # DeepCTR's PyTorch forward method expects a feature matrix in feature-index order.
+        return torch.stack([
+            torch.tensor(model_input[name], dtype=torch.float32, device=DEVICE)
+            for name in self.feature_names
+        ], dim=1)
+
+    async def predict_ctr(self, candidates: list[dict]) -> list[float]:
+        """Run inference off the event loop using the same lock as training."""
+        def predict():
+            with self.model_lock, torch.no_grad():
+                if not self.checkpoint_loaded:
+                    raise RuntimeError("No valid DeepFM checkpoint loaded")
+                self.model.eval()
+                values = self.model(self._prepare_tensors(candidates))
+                return values.cpu().reshape(-1).tolist()
+        return await asyncio.to_thread(predict)
 
     async def predict_with_aggressive_mab(self, candidates: list[dict], ucb_alpha: float = 1.25) -> list[dict]:
         """
@@ -188,7 +212,8 @@ class GlobalDeepCTREngine:
             raw_predictions = self.model(tensor_inputs).cpu().numpy().flatten()
 
         results = []
-        global_views_bytes = await self.redis.get("ctr_stats:global_views")
+        redis = await get_redis()
+        global_views_bytes = await redis.get("ctr_stats:global_views")
         total_views = int(global_views_bytes) if global_views_bytes else 1000
 
         # PERFORMANCE UPGRADE: Batch Redis MGET to eliminate sequential network I/O
@@ -198,7 +223,7 @@ class GlobalDeepCTREngine:
             redis_keys.append(f"ctr_stats:views:{camp_id}")
             redis_keys.append(f"ctr_stats:clicks:{camp_id}")
         
-        mget_results = await self.redis.mget(redis_keys) if redis_keys else []
+        mget_results = await redis.mget(redis_keys) if redis_keys else []
         
         for i, cand in enumerate(candidates):
             camp_id = cand["campaign_id"]
@@ -256,10 +281,11 @@ class GlobalDeepCTREngine:
         is_click = 1.0 if signal.get("label") else 0.0
 
         # Update real-time stats
-        await self.redis.incr("ctr_stats:global_views")
-        await self.redis.incr(f"ctr_stats:views:{camp_id}")
+        redis = await get_redis()
+        await redis.incr("ctr_stats:global_views")
+        await redis.incr(f"ctr_stats:views:{camp_id}")
         if is_click > 0:
-            await self.redis.incr(f"ctr_stats:clicks:{camp_id}")
+            await redis.incr(f"ctr_stats:clicks:{camp_id}")
 
         # Add to training batch
         self.training_batch.append((signal, is_click))
@@ -277,6 +303,10 @@ class GlobalDeepCTREngine:
         return {"status": "trained_or_queued", "campaign_id": camp_id}
 
     def _execute_training_step(self, batch_to_train: list):
+        with self.model_lock:
+            self._execute_training_step_locked(batch_to_train)
+
+    def _execute_training_step_locked(self, batch_to_train: list):
         """Run the PyTorch Forward & Backward pass."""
         try:
             self.model.train()

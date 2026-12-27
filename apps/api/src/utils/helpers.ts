@@ -184,6 +184,8 @@ export function generateAdSnippet(
     size?: string,
     placement?: string | null
 ): string {
+    const escapeAttribute = (value: string) =>
+        value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     const normalizedPlacement = String(placement || '')
         .trim()
         .toLowerCase();
@@ -206,7 +208,7 @@ export function generateAdSnippet(
     const scriptSrc = encodedSiteCode
         ? `${normalizedBaseUrl}/ad.js?site_code=${encodedSiteCode}`
         : `${normalizedBaseUrl}/ad.js`;
-    const codeAttr = normalizedSiteCode ? ` data-site-code="${normalizedSiteCode}"` : '';
+    const codeAttr = normalizedSiteCode ? ` data-site-code="${escapeAttribute(normalizedSiteCode)}"` : '';
     const sizeAttr = width > 0 && height > 0 ? ` data-size="${width}x${height}"` : '';
     const slotToken =
         normalizedPlacement
@@ -225,7 +227,7 @@ export function generateAdSnippet(
     const placementAttr = platform === 'WEB' && !isScrollLayout ? ' data-placement="inline"' : '';
     const multiSlotAttr = platform === 'WEB' && quantity > 1 ? ' data-multi-slot="true"' : '';
     const layoutAttr = isScrollLayout ? ' data-layout="SCROLL" data-scroll-height="78vh"' : '';
-    return `<script src="${scriptSrc}" data-ad-unit="${adUnitId}" data-platform="${platform}" data-ads-per-page="${quantity}"${sizeAttr}${slotAttr}${refreshAttr}${placementAttr}${multiSlotAttr}${layoutAttr}${codeAttr}></script>`;
+    return `<script src="${escapeAttribute(scriptSrc)}" data-ad-unit="${escapeAttribute(adUnitId)}" data-platform="${platform}" data-ads-per-page="${quantity}"${sizeAttr}${slotAttr}${refreshAttr}${placementAttr}${multiSlotAttr}${layoutAttr}${codeAttr}></script>`;
 }
 
 export function formatCurrency(amount: number): string {
@@ -249,8 +251,8 @@ export function calculateECPM(earnings: number, impressions: number): number {
 }
 
 export function getPagination(page: number = 1, limit: number = 20) {
-    const safePage = Math.max(1, page);
-    const safeLimit = Math.min(Math.max(1, limit), 100);
+    const safePage = Number.isFinite(page) ? Math.max(1, Math.floor(page)) : 1;
+    const safeLimit = Number.isFinite(limit) ? Math.min(Math.max(1, Math.floor(limit)), 100) : 20;
 
     return {
         skip: (safePage - 1) * safeLimit,

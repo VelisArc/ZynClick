@@ -187,7 +187,9 @@ export async function authenticate(request: FastifyRequest, reply: FastifyReply)
 
     const authHeader = request.headers.authorization;
     const bearer = Array.isArray(authHeader) ? authHeader[0] : authHeader;
-    const headerToken = typeof bearer === 'string' ? bearer.replace(/^Bearer\s+/i, '').trim() : '';
+    const headerToken = typeof bearer === 'string' && /^Bearer\s+\S+$/i.test(bearer.trim())
+        ? bearer.trim().replace(/^Bearer\s+/i, '')
+        : '';
     const cookieToken = request.cookies?.zynclick_token;
     const token = cookieToken || headerToken;
 

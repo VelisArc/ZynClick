@@ -1,11 +1,13 @@
 import { readdir, readFile, stat } from 'fs/promises';
 import path from 'path';
+import { fileURLToPath } from 'node:url';
 
-const rootDir = process.cwd();
+const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../legacy-frontend');
 const htmlAttributePattern = /\b(?:src|href)=["']([^"'#?][^"']*)["']/gi;
 const cssUrlPattern = /url\(([^)]+)\)/gi;
 const ignoredPrefixes = ['http://', 'https://', 'mailto:', 'tel:', 'data:', 'javascript:'];
-const ignoredHtmlDirectories = new Set(['backend', '.git', 'node_modules']);
+const runtimeRoutes = new Set(['/ad.js', '/ads.js', '/delivery.js', '/ads-sdk.js']);
+const ignoredHtmlDirectories = new Set(['backend', '.git', 'node_modules', '.next', 'dist']);
 const filesToCheck = [];
 const failures = [];
 
@@ -20,6 +22,7 @@ function normalizeAssetRef(raw) {
     if (value.includes('{{') || value.includes('<%')) return null;
     const [withoutHash] = value.split('#');
     const [withoutQuery] = withoutHash.split('?');
+    if (runtimeRoutes.has(withoutQuery)) return null;
     return withoutQuery.trim() || null;
 }
 

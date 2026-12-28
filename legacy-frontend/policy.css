@@ -1,0 +1,100 @@
+/* Policy pages use the same colors, type, navigation and cards as the homepage. */
+body[data-page="policy"] .policy-content {
+  max-width: 1050px;
+  padding-top: clamp(28px, 5vw, 72px);
+  padding-bottom: clamp(36px, 6vw, 88px);
+}
+
+body[data-page="policy"] .policy-breadcrumb {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  margin-bottom: 26px;
+  color: var(--home-muted);
+  font-size: .9rem;
+}
+
+body[data-page="policy"] .policy-breadcrumb a,
+.policy-directory-more a {
+  color: #2563eb;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+body[data-page="policy"] .policy-content > section {
+  margin: 0 0 24px;
+  padding: clamp(20px, 3.5vw, 40px);
+  border: 1px solid var(--home-line);
+  background: var(--home-surface);
+  box-shadow: var(--home-shadow-sm);
+  color: var(--home-ink);
+}
+
+body[data-page="policy"] .policy-content > .policy-intro {
+  background: var(--home-surface-soft);
+  border-top: 3px solid var(--home-accent);
+}
+
+body[data-page="policy"] .policy-content h1,
+body[data-page="policy"] .policy-content h2,
+body[data-page="policy"] .policy-content h3 {
+  font-family: "Outfit", "Segoe UI", sans-serif;
+  color: var(--home-ink-strong);
+  letter-spacing: -.04em;
+}
+
+body[data-page="policy"] .policy-content h1 {
+  font-size: clamp(2.2rem, 5vw, 4rem);
+  line-height: 1.05;
+}
+
+body[data-page="policy"] .policy-content h2 {
+  font-size: clamp(1.5rem, 3vw, 2.2rem);
+  margin: 0 0 18px;
+}
+
+body[data-page="policy"] .policy-content p,
+body[data-page="policy"] .policy-content li {
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+body[data-page="policy"] .policy-content .card {
+  border: 1px solid var(--home-line);
+  background: var(--home-surface-soft);
+  padding: 20px;
+  box-shadow: none;
+}
+
+body[data-page="policy"] .policy-content .policy-directory .container {
+  width: 100%;
+  max-width: none;
+}
+
+.policy-directory .policy-directory-card {
+  align-content: start;
+}
+
+.policy-directory-card ul {
+  display: grid;
+  gap: 10px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+body[data-page="home"] .policy-directory-card a {
+  display: inline;
+  font-weight: 600;
+  letter-spacing: normal;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+body[data-page="home"] .policy-directory-card a::after {
+  display: none;
+}
+
+.policy-directory-more {
+  margin-top: 20px;
+}

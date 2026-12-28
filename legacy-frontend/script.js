@@ -126,7 +126,7 @@ const ADMIN_ONLY_PAGES=new Set([
 const PUBLISHER_ONLY_PAGES=new Set(['publisher-dashboard','websites','inventory','ad-units','reports','payments']);
 const SHARED_PROTECTED_PAGES=new Set(['settings','workflow-center','workflow-detail','error-center','help-feedback']);
 const PROTECTED_PAGES=new Set([...ADMIN_ONLY_PAGES,...PUBLISHER_ONLY_PAGES,...SHARED_PROTECTED_PAGES]);
-const SESSION_NAV_PAGES=new Set([...PROTECTED_PAGES,'policy']);
+const SESSION_NAV_PAGES=new Set([...PROTECTED_PAGES]);
 
 function resolveAppRootPath(){
  if(typeof window==='undefined')return '/';
@@ -1019,7 +1019,6 @@ function workspaceNavigationGroups(role){
     items:[
      {href:'workflow-center.html',icon:'workflows',label:'Workflows'},
      {href:'error-center.html',icon:'errors',label:'Errors'},
-     {href:'policy-center.html',icon:'policies',label:'Policies'},
     ],
    },
   ];
@@ -1041,7 +1040,6 @@ function workspaceNavigationGroups(role){
    items:[
     {href:'workflow-center.html',icon:'workflows',label:'Workflows'},
     {href:'error-center.html',icon:'errors',label:'Errors'},
-    {href:'policy-center.html',icon:'policies',label:'Policies'},
    ],
   },
  ];
@@ -1429,7 +1427,7 @@ function workspaceTabStorageKey(){
  return `zynclick:workspace-tab:${page}`;
 }
 function isShellEligiblePage(pageId){
- return PROTECTED_PAGES.has(pageId)||(pageId==='policy'&&hasActiveSession()&&currentSessionRole());
+ return PROTECTED_PAGES.has(pageId);
 }
 function hideWorkspaceFooters(){
  document.querySelectorAll('.site-footer').forEach((node)=>node.remove());
@@ -1457,7 +1455,7 @@ function bindCurrentPage(){
  }
  if(AUTH_PAGES.has(page))return page==='login'?bindLoginPage():bindSignupPage();
  if(page==='password-recovery')return bindPasswordRecoveryPage();
- if(page==='policy'&&hasActiveSession()&&currentSessionRole())bindCommonLayout();
+ if(page==='policy')return bindHomePage();
  if(PROTECTED_PAGES.has(page)){
   refreshSessionIfNeeded(false).catch(()=>{});
   startSessionHeartbeat();
@@ -1577,7 +1575,7 @@ function clearAppShellPreload(){
  document.documentElement.classList.remove('app-shell-preload');
 }
 function setupAppShell(){
- const shellEligible=PROTECTED_PAGES.has(page)||(page==='policy'&&hasActiveSession()&&currentSessionRole());
+ const shellEligible=PROTECTED_PAGES.has(page);
  if(!shellEligible)return;
  if(document.body.classList.contains('app-shell-active'))return;
  const header=document.querySelector('.site-header');
@@ -1696,7 +1694,7 @@ function ensureProfileMenuUI(){
  }
  toggle.setAttribute('aria-label',translateUi('profile_settings','Open profile menu'));
  toggle.innerHTML=DOMPurify.sanitize(`<span class="app-profile-avatar">${esc(currentUserInitials())}</span><span class="app-profile-meta"><strong>${esc(currentUserDisplayName())}</strong><small>${esc(currentUserShortRole())}</small></span>`);
- panel.innerHTML=DOMPurify.sanitize(`<div class="profile-panel-head"><div><strong>${esc(currentUserDisplayName())}</strong><p class="muted">${esc(currentUserShortRole())}</p></div><span class="profile-panel-badge">${esc(currentUserInitials())}</span></div><div class="profile-panel-language"><label for="profileLanguageSelect">${esc(translateUi('language','Language'))}</label><select id="profileLanguageSelect" class="profile-language-select">${buildLanguageOptionsMarkup(state.uiLanguage||getPreferredUiLanguage())}</select><p class="muted">${esc(translateUi('language_hint','Applies to workspace navigation, profile panels, and primary actions.'))}</p></div><div class="profile-panel-links"><a href="${esc(toAppPath('settings.html'))}" class="profile-panel-link">${esc(translateUi('profile_settings','Profile & Settings'))}</a><a href="${esc(toAppPath('settings.html#supportTicketSection'))}" class="profile-panel-link">${esc(translateUi('support_tickets','Support Tickets'))}</a><a href="${esc(toAppPath('security-activity.html'))}" class="profile-panel-link">${esc(translateUi('security_activity','Security Activity'))}</a><a href="${esc(toAppPath('help-feedback.html'))}" class="profile-panel-link">${esc(translateUi('help_center','Help Center'))}</a><a href="${esc(toAppPath('help-feedback.html#feedback'))}" class="profile-panel-link">${esc(translateUi('feedback','Feedback'))}</a><a href="${esc(toAppPath('policy-center.html'))}" class="profile-panel-link">${esc(translateUi('policy_center','Policy Center'))}</a><button id="profileLogoutBtn" class="profile-panel-link profile-panel-link-button" type="button">${esc(translateUi('logout','Logout'))}</button></div>`);
+ panel.innerHTML=DOMPurify.sanitize(`<div class="profile-panel-head"><div><strong>${esc(currentUserDisplayName())}</strong><p class="muted">${esc(currentUserShortRole())}</p></div><span class="profile-panel-badge">${esc(currentUserInitials())}</span></div><div class="profile-panel-language"><label for="profileLanguageSelect">${esc(translateUi('language','Language'))}</label><select id="profileLanguageSelect" class="profile-language-select">${buildLanguageOptionsMarkup(state.uiLanguage||getPreferredUiLanguage())}</select><p class="muted">${esc(translateUi('language_hint','Applies to workspace navigation, profile panels, and primary actions.'))}</p></div><div class="profile-panel-links"><a href="${esc(toAppPath('settings.html'))}" class="profile-panel-link">${esc(translateUi('profile_settings','Profile & Settings'))}</a><a href="${esc(toAppPath('settings.html#supportTicketSection'))}" class="profile-panel-link">${esc(translateUi('support_tickets','Support Tickets'))}</a><a href="${esc(toAppPath('security-activity.html'))}" class="profile-panel-link">${esc(translateUi('security_activity','Security Activity'))}</a><a href="${esc(toAppPath('help-feedback.html'))}" class="profile-panel-link">${esc(translateUi('help_center','Help Center'))}</a><a href="${esc(toAppPath('help-feedback.html#feedback'))}" class="profile-panel-link">${esc(translateUi('feedback','Feedback'))}</a><button id="profileLogoutBtn" class="profile-panel-link profile-panel-link-button" type="button">${esc(translateUi('logout','Logout'))}</button></div>`);
  if(panel.dataset.bound==='1')return;
  panel.dataset.bound='1';
  toggle.addEventListener('click',(event)=>{event.stopPropagation();openProfilePanel(panel.hidden);});
@@ -1817,7 +1815,7 @@ function annotateResponsiveTables(scope=document){
 }
 function setupResponsiveNav(){
  if(document.body.classList.contains('app-shell-active'))return;
- if(page==='home'&&document.body.classList.contains('landing-page'))return;
+ if((page==='home'||page==='policy')&&document.body.classList.contains('landing-page'))return;
  const wrap=document.querySelector('.site-header .nav-wrap');
  if(!(wrap instanceof HTMLElement))return;
  const links=wrap.querySelector('.nav-links');
@@ -8860,10 +8858,8 @@ async function init(){
   if(PROTECTED_PAGES.has(page)){
    if(!ensurePageAccess(page))return;
    configureProtectedNavigation();
-  }else if(page==='policy'&&hasActiveSession()&&currentSessionRole()){
-   configureProtectedNavigation();
   }
-  const shellEligible=PROTECTED_PAGES.has(page)||(page==='policy'&&hasActiveSession()&&currentSessionRole());
+  const shellEligible=PROTECTED_PAGES.has(page);
   if(shellEligible)setupAppShell();
   applyUiLanguage();
   setActiveNav();

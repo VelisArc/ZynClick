@@ -16,26 +16,8 @@
       'admin-publisher-queue.html',
       'admin-campaign-queue.html',
       'admin-websites.html',
-      'admin-ad-units.html',
-      'acceptable-use-policy.html',
-      'ad-content-policy.html',
-      'ad-delivery-policy.html',
-      'advertiser-policy.html',
-      'anti-fraud-policy.html',
-      'compliance-policy.html',
-      'cookie-policy.html',
-      'data-retention-policy.html',
-      'incident-response-policy.html',
-      'kyc-aml-policy.html',
-      'payment-policy.html',
-      'policy-center.html',
-      'privacy-policy.html',
-      'publisher-policy.html',
-      'refund-policy.html',
-      'security-policy.html',
-      'seo-policy.html',
-      'terms-and-conditions.html',
-      'terms-of-service.html'
+      'admin-ad-units.html'
+
     ]);
     const path = String(window.location.pathname || '').replace(/\\/g, '/').split('/').filter(Boolean);
     const file = (path.length ? path[path.length - 1] : 'index.html').toLowerCase();

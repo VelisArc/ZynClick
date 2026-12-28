@@ -1,4 +1,19 @@
 import { PrismaClient } from '@prisma/client';
+import path from 'node:path';
+
+const usesD1 = process.env.DATABASE_PROVIDER?.trim().toLowerCase() === 'd1';
+
+function createD1PrismaClient(): PrismaClient {
+    // Loaded only for D1 deployments. The generated client is built separately.
+    const runtime = require(path.resolve(__dirname, '../../../../deploy/d1/runtime.cjs')) as {
+        createD1Client: (config: { accountId?: string; databaseId?: string; token?: string }) => PrismaClient;
+    };
+    return runtime.createD1Client({
+        accountId: process.env.CLOUDFLARE_ACCOUNT_ID,
+        databaseId: process.env.CLOUDFLARE_DATABASE_ID,
+        token: process.env.CLOUDFLARE_D1_TOKEN,
+    });
+}
 
 const globalForPrisma = globalThis as unknown as {
     prismaProxy: PrismaClient | undefined;
@@ -6,6 +21,7 @@ const globalForPrisma = globalThis as unknown as {
 };
 
 function createPrismaClient(url?: string): PrismaClient {
+    if (usesD1) return createD1PrismaClient();
     return new PrismaClient({
         log: process.env.NODE_ENV === 'development' ? ['query', 'error', 'warn'] : ['error'],
         ...(url ? { datasources: { db: { url } } } : {}),
@@ -90,14 +106,24 @@ function summarizeDatabaseUrl(url: string): string {
 }
 
 export function getActiveDatabaseTarget(): string {
+    if (usesD1) return 'Cloudflare D1';
     return activeDatabaseUrl ? summarizeDatabaseUrl(activeDatabaseUrl) : 'unknown';
 }
 
 export function getDatabaseCandidatesPreview(): string[] {
+    if (usesD1) return ['Cloudflare D1'];
     return buildConnectionCandidates().map((url) => summarizeDatabaseUrl(url));
 }
 
 export async function connectPrismaWithFallback(): Promise<'primary' | 'fallback' | 'alternate'> {
+    if (usesD1) {
+        await activeClient.$connect();
+        const rows = await activeClient.$queryRaw<Array<{ revision: number }>>`
+            SELECT revision FROM _zynclick_revision WHERE table_name = 'users'
+        `;
+        if (rows.length !== 1) throw new Error('D1 revision migration is required');
+        return 'primary';
+    }
     const { primary, fallback } = getConfiguredUrls();
     const primaryNormalized = primary ? normalizeUrl(primary) : '';
     const fallbackNormalized = fallback ? normalizeUrl(fallback) : '';

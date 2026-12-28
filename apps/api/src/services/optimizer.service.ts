@@ -509,14 +509,14 @@ export async function warmStartOptimizerSeedData(source = 'admin_manual') {
         }
     }
 
-    await prisma.$transaction([
-        prisma.optimizerDecisionEvent.createMany({
+    await prisma.$transaction(async (tx) => {
+        await tx.optimizerDecisionEvent.createMany({
             data: decisionEvents,
-        }),
-        prisma.optimizerFeedbackEvent.createMany({
+        });
+        await tx.optimizerFeedbackEvent.createMany({
             data: feedbackEvents,
-        }),
-    ]);
+        });
+    });
 
     const calibration = await runRealtimeModelCalibration({ source: 'manual' });
 

@@ -17,6 +17,7 @@ deploy/caddy-data/
 deploy/caddy-config/
 deploy/cloudflare/dist/
 node_modules
+apps/api/generated/
 
 # Build artifacts
 .turbo/

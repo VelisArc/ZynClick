@@ -3418,10 +3418,10 @@ export async function getPublisherEarnings(userId: string) {
         }>
     >`
         SELECT
-            COUNT(*)::bigint AS impressions,
-            COALESCE(SUM(i.billed_amount), 0)::double precision AS gross_revenue,
-            COALESCE(SUM(i.publisher_earnings), 0)::double precision AS publisher_revenue,
-            COALESCE(SUM(i.platform_fee), 0)::double precision AS platform_fee
+            COUNT(*) AS impressions,
+            COALESCE(SUM(i.billed_amount), 0) AS gross_revenue,
+            COALESCE(SUM(i.publisher_earnings), 0) AS publisher_revenue,
+            COALESCE(SUM(i.platform_fee), 0) AS platform_fee
         FROM impressions i
         INNER JOIN campaigns c ON c.id = i.campaign_id
         INNER JOIN ad_units au ON au.id = i.ad_unit_id
@@ -3437,9 +3437,9 @@ export async function getPublisherEarnings(userId: string) {
         }>
     >`
         SELECT
-            COALESCE(SUM(c.billed_amount), 0)::double precision AS gross_revenue,
-            COALESCE(SUM(c.publisher_earnings), 0)::double precision AS publisher_revenue,
-            COALESCE(SUM(c.platform_fee), 0)::double precision AS platform_fee
+            COALESCE(SUM(c.billed_amount), 0) AS gross_revenue,
+            COALESCE(SUM(c.publisher_earnings), 0) AS publisher_revenue,
+            COALESCE(SUM(c.platform_fee), 0) AS platform_fee
         FROM clicks c
         INNER JOIN ad_units au ON au.id = c.ad_unit_id
         INNER JOIN publishers p ON p.id = au.publisher_id
@@ -3525,11 +3525,11 @@ export async function getPublisherReport(userId: string, days: number = 30) {
             }>
         >`
             SELECT
-                DATE_TRUNC('day', i.created_at AT TIME ZONE 'UTC')::date AS day,
-                COUNT(*)::bigint AS impressions,
-                COALESCE(SUM(i.billed_amount), 0)::double precision AS gross_revenue,
-                COALESCE(SUM(i.publisher_earnings), 0)::double precision AS publisher_revenue,
-                COALESCE(SUM(i.platform_fee), 0)::double precision AS platform_fee
+                DATE(i.created_at) AS day,
+                COUNT(*) AS impressions,
+                COALESCE(SUM(i.billed_amount), 0) AS gross_revenue,
+                COALESCE(SUM(i.publisher_earnings), 0) AS publisher_revenue,
+                COALESCE(SUM(i.platform_fee), 0) AS platform_fee
             FROM impressions i
             INNER JOIN campaigns c ON c.id = i.campaign_id
             INNER JOIN ad_units au ON au.id = i.ad_unit_id
@@ -3540,8 +3540,8 @@ export async function getPublisherReport(userId: string, days: number = 30) {
         `,
         prisma.$queryRaw<Array<{ day: Date; clicks: bigint | number }>>`
             SELECT
-                DATE_TRUNC('day', c.created_at AT TIME ZONE 'UTC')::date AS day,
-                COUNT(*)::bigint AS clicks
+                DATE(c.created_at) AS day,
+                COUNT(*) AS clicks
             FROM clicks c
             INNER JOIN ad_units au ON au.id = c.ad_unit_id
             INNER JOIN publishers p ON p.id = au.publisher_id
@@ -3558,10 +3558,10 @@ export async function getPublisherReport(userId: string, days: number = 30) {
             }>
         >`
             SELECT
-                DATE_TRUNC('day', c.created_at AT TIME ZONE 'UTC')::date AS day,
-                COALESCE(SUM(c.billed_amount), 0)::double precision AS gross_revenue,
-                COALESCE(SUM(c.publisher_earnings), 0)::double precision AS publisher_revenue,
-                COALESCE(SUM(c.platform_fee), 0)::double precision AS platform_fee
+                DATE(c.created_at) AS day,
+                COALESCE(SUM(c.billed_amount), 0) AS gross_revenue,
+                COALESCE(SUM(c.publisher_earnings), 0) AS publisher_revenue,
+                COALESCE(SUM(c.platform_fee), 0) AS platform_fee
             FROM clicks c
             INNER JOIN ad_units au ON au.id = c.ad_unit_id
             INNER JOIN publishers p ON p.id = au.publisher_id

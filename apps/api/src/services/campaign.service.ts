@@ -890,9 +890,9 @@ export async function getAdvertiserReport(advertiserId: string, days: number = 3
             Array<{ day: Date; impressions: bigint | number; billed_spend: number | null }>
         >`
             SELECT
-                DATE_TRUNC('day', i.created_at AT TIME ZONE 'UTC')::date AS day,
-                COUNT(*)::bigint AS impressions,
-                COALESCE(SUM(i.billed_amount), 0)::double precision AS billed_spend
+                DATE(i.created_at) AS day,
+                COUNT(*) AS impressions,
+                COALESCE(SUM(i.billed_amount), 0) AS billed_spend
             FROM impressions i
             INNER JOIN campaigns c ON c.id = i.campaign_id
             WHERE c.advertiser_id = ${advertiserId}
@@ -901,8 +901,8 @@ export async function getAdvertiserReport(advertiserId: string, days: number = 3
         `,
         prisma.$queryRaw<Array<{ day: Date; clicks: bigint | number }>>`
             SELECT
-                DATE_TRUNC('day', cl.created_at AT TIME ZONE 'UTC')::date AS day,
-                COUNT(*)::bigint AS clicks
+                DATE(cl.created_at) AS day,
+                COUNT(*) AS clicks
             FROM clicks cl
             INNER JOIN campaigns c ON c.id = cl.campaign_id
             WHERE c.advertiser_id = ${advertiserId}
@@ -911,8 +911,8 @@ export async function getAdvertiserReport(advertiserId: string, days: number = 3
         `,
         prisma.$queryRaw<Array<{ day: Date; billed_spend: number | null }>>`
             SELECT
-                DATE_TRUNC('day', cl.created_at AT TIME ZONE 'UTC')::date AS day,
-                COALESCE(SUM(cl.billed_amount), 0)::double precision AS billed_spend
+                DATE(cl.created_at) AS day,
+                COALESCE(SUM(cl.billed_amount), 0) AS billed_spend
             FROM clicks cl
             INNER JOIN campaigns c ON c.id = cl.campaign_id
             WHERE c.advertiser_id = ${advertiserId}

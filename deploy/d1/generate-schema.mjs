@@ -68,4 +68,8 @@ for (const [name, model] of models) {
 const dir = path.join(root, 'deploy/d1/migrations');
 await mkdir(dir, { recursive: true });
 await writeFile(path.join(dir, '0001_initial.sql'), statements.join('\n\n') + '\n');
+// The dashboard console has a limited input size. Keep a compact copy for
+// one-time initialization of an empty database through the dashboard.
+const consoleSql = statements.slice(2).join(' ').replace(/\s+/g, ' ').replace(/,\s+/g, ',');
+await writeFile(path.join(root, 'deploy/d1/console-bootstrap.sql'), consoleSql + '\n');
 console.log('Generated D1 schema for ' + models.size + ' tables.');

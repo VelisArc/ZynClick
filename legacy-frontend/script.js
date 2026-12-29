@@ -365,6 +365,15 @@ async function firebaseSendPasswordResetEmail(email){
  if(!res.ok)throw new Error(friendlyFirebaseError(payload));
  return true;
 }
+async function firebaseSendVerificationEmail(idToken){
+ const cfg=firebaseConfig();
+ if(!cfg.apiKey||!idToken)throw new Error('Firebase verification is not available.');
+ const endpoint=`https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${encodeURIComponent(cfg.apiKey)}`;
+ const res=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestType:'VERIFY_EMAIL',idToken})});
+ const payload=await res.json().catch(()=>null);
+ if(!res.ok)throw new Error(friendlyFirebaseError(payload));
+ return true;
+}
 async function ensureFirebaseIdentityForSignup(email,password){
  if(!hasFirebaseLoginConfig())throw new Error('Firebase login is disabled. Configure PUBLIC_FIREBASE_* first.');
  try{
@@ -2398,6 +2407,29 @@ function bindLoginPage(){
    if(firebaseResetBtn instanceof HTMLButtonElement)firebaseResetBtn.disabled=false;
   }
  });
+
+ if(firebaseResetBtn instanceof HTMLButtonElement && hasFirebaseLoginConfig()){
+  const verifyBtn=document.createElement('button');
+  verifyBtn.type='button';
+  verifyBtn.className='btn btn-light full-width';
+  verifyBtn.textContent='Send Email Verification';
+  firebaseResetBtn.insertAdjacentElement('afterend',verifyBtn);
+  verifyBtn.addEventListener('click',async()=>{
+   const values=formToObject(form);
+   const email=String(values.email||'').trim();
+   const password=String(values.password||'');
+   if(!email||!password){setMessage('loginMessage','Enter your email and password first.',true);return;}
+   if(isLoginCooldownActive()){setMessage('loginMessage','Please wait before trying again.',true);return;}
+   verifyBtn.disabled=true;
+   try{
+    setMessage('loginMessage','Sending verification email...',false);
+    const session=await firebaseSignInWithPassword(email,password);
+    await firebaseSendVerificationEmail(session.idToken);
+    setMessage('loginMessage','Verification email sent. Open the link in your inbox, then sign in again.',false);
+   }catch(err){setMessage('loginMessage',errMsg(err),true);}
+   finally{verifyBtn.disabled=false;hidePageLoader(0);}
+  });
+ }
 
 }
 

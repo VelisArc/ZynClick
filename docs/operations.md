@@ -85,3 +85,9 @@ IN_REVIEW tickets. Configure `SUPPORT_TARGET_LOW_MINUTES`,
 `SUPPORT_TARGET_URGENT_MINUTES` between 5 and 43200. Defaults are 10080,
 2880, 240, and 60 minutes respectively. The queue health and triage APIs
 require an administrator session. Triage cursors expire after 24 hours.
+
+The optional Amplify Compose AI service runs privately under the `ai` profile. Set a shared `AI_INTERNAL_API_KEY` and `AI_ENGINE_URL=http://ai:8100` in the private backend environment, then run Compose with `--profile ai`. The engine requires authenticated access and checks Redis and the API before becoming ready. Keep the AI port private. The default deployment leaves the AI profile disabled. When releasing AI changes, rebuild and restart the AI service explicitly after the API rollout and check its health.
+
+The optional AI service stores DeepFM checkpoints in the `ai_weights` volume. Back up this volume with the database and use one writer per checkpoint path. For other deployments set `AI_WEIGHTS_PATH` to a writable persistent file.
+
+Optional AI gRPC binds to loopback by default. Non-local binds require the internal key and both `AI_GRPC_TLS_CERT` and `AI_GRPC_TLS_KEY`. When the key is configured, clients must send it as `x-zynclick-internal-key` gRPC metadata.

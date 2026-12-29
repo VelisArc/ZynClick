@@ -1,0 +1,73 @@
+/* Navigation progress stays out of the way of page content. */
+body .page-loader, body[data-page="home"] .page-loader, body.landing-page .page-loader {
+  position: fixed !important;
+  inset: 0 0 auto !important;
+  width: 100% !important;
+  height: 3px !important;
+  padding: 0 !important;
+  display: block !important;
+  overflow: hidden !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  pointer-events: none !important;
+  opacity: 0;
+  visibility: hidden;
+  z-index: 9999;
+  transition: opacity .15s ease, visibility .15s ease;
+}
+body .page-loader.is-visible, body[data-page="home"] .page-loader.is-visible, body.landing-page .page-loader.is-visible {
+  opacity: 1 !important;
+  visibility: visible !important;
+}
+.page-loader-progress, .workspace-boot-progress {
+  display: block;
+  position: relative;
+  overflow: hidden;
+  background: #dbeafe;
+}
+.page-loader-progress { height: 3px; }
+.page-loader-progress::after, .workspace-boot-progress::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 38%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #2563eb, #0891b2);
+  animation: zyn-progress 1.5s cubic-bezier(.45, 0, .55, 1) infinite;
+}
+@keyframes zyn-progress {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(370%); }
+}
+.page-loader .page-loader-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.policy-directory .policy-directory-card { min-width: 0; padding: 20px; }
+.policy-directory .policy-directory-card h3 { margin: 0 0 12px; }
+.policy-directory .policy-directory-card h3 a, .policy-directory .policy-directory-card li a {
+  display: inline;
+  padding: 0;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: .18em;
+}
+.policy-directory .policy-directory-card a::after { display: none; }
+.policy-directory details summary { cursor: pointer; color: #31577d; font-weight: 600; }
+.policy-directory details ul { margin: 12px 0 0; padding-left: 20px; }
+.policy-directory details li { margin: 7px 0; }
+.policy-directory .policy-instructions { margin-top: 24px; padding: 18px 20px; border: 1px solid #dbe4ef; border-radius: 12px; }
+.policy-directory .policy-instructions > div { display: grid; gap: 18px; margin-top: 18px; }
+.policy-directory a:focus-visible, .policy-directory summary:focus-visible { outline: 2px solid #2563eb; outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) {
+  .page-loader-progress::after, .workspace-boot-progress::after { animation: none; width: 100%; }
+  body .page-loader { transition: none !important; }
+}

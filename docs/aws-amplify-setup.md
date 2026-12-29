@@ -65,10 +65,11 @@ GitHub `production` environment with variables `PRODUCTION_SSH_HOST`,
 from a trusted, independently verified source. The key must permit noninteractive
 SSH to the deployment user.
 
+Set the environment variable PRODUCTION_API_URL to the public HTTPS backend base URL. The final workflow step checks health, readiness, and the deployed revision. A failed public check requires investigation; it does not automatically roll back a locally healthy deployment.
+
 The host must already have the documented backend bootstrap, a clean main
 checkout, Docker Compose, flock, the private backend environment file, and a
 running API. Dispatch on main. The workflow checks the host revision and invokes
 the existing backup, schema-drift, readiness, and rollback procedure. If main
 moves before the host fetch, dispatch again. The workflow does not provision
-hosts, run schema migrations, or deploy Amplify Hosting. Release the optional
-AI profile separately when enabled, and verify the frontend and API after release.
+hosts, run schema migrations, or deploy Amplify Hosting. The workflow verifies the public backend after release. The backend script also rolls out an already running AI service. Verify the frontend independently.

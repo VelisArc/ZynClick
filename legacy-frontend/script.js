@@ -7618,7 +7618,7 @@ function renderAdminSupportTickets(items){
   const attachmentCell=attachmentUrl?`<a href="${esc(attachmentUrl)}" target="_blank" rel="noopener">${attachmentName}</a><div class="subtle">${esc(String(item.attachment_kind||'FILE'))} | ${esc(formatFileSize(item.attachment_size))}</div>`:'<span class="subtle">No file</span>';
   const userId=String(item.user?.id||'').trim();
   const viewProfileBtn=userId?`<button class="btn btn-light" type="button" data-action="view-user-profile" data-user-id="${esc(userId)}">View Profile</button>`:'';
-  return `<tr><td><input type="checkbox" data-ticket-select data-id="${id}" aria-label="Select ticket ${id}"></td><td><strong>${subject}</strong><div class="subtle">${category} | ${esc(created)}</div><div class="subtle">${esc(String(item.message||'').trim().slice(0,180)||'-')}</div></td><td>${esc(item.user?.name||'-')}<div class="subtle">${esc(item.user?.email||'-')}</div><div class="subtle">${esc(item.user?.role||'-')}</div></td><td>${pill(status)}<div class="subtle">${priority}</div></td><td>${attachmentCell}</td><td>${esc(updated)}${reviewedBy?`<div class="subtle">By ${esc(reviewedBy)}</div>`:''}</td><td><div class="action-column ticket-admin-actions"><select data-ticket-status data-id="${id}">${supportTicketStatusOptions(status)}</select><select data-ticket-priority data-id="${id}">${supportTicketPriorityOptions(priority)}</select><input type="text" data-ticket-note data-id="${id}" maxlength="2000" placeholder="Admin note" value="${esc(item.admin_note||'')}"><div class="action-row">${viewProfileBtn}<button class="btn btn-dark" type="button" data-action="save-support-ticket" data-id="${id}">Save</button><button class="btn btn-light danger-outline" type="button" data-action="delete-support-ticket" data-id="${id}">Delete</button></div></div></td></tr>`;
+  return `<tr><td><input type="checkbox" data-ticket-select data-id="${id}" aria-label="Select ticket ${id}"></td><td><strong>${subject}</strong><div class="subtle">${category} | ${esc(created)}</div><div class="subtle">${esc(String(item.message||'').trim().slice(0,180)||'-')}</div></td><td>${esc(item.user?.name||'-')}<div class="subtle">${esc(item.user?.email||'-')}</div><div class="subtle">${esc(item.user?.role||'-')}</div></td><td>${pill(status)}<div class="subtle">${priority}</div>${item.due_at?`<div class="subtle">Due: ${esc(formatDate(item.due_at))}</div>`:''}</td><td>${attachmentCell}</td><td>${esc(updated)}${reviewedBy?`<div class="subtle">By ${esc(reviewedBy)}</div>`:''}</td><td><div class="action-column ticket-admin-actions"><select data-ticket-status data-id="${id}">${supportTicketStatusOptions(status)}</select><select data-ticket-priority data-id="${id}">${supportTicketPriorityOptions(priority)}</select><input type="text" data-ticket-note data-id="${id}" maxlength="2000" placeholder="Admin note" value="${esc(item.admin_note||'')}"><div class="action-row">${viewProfileBtn}<button class="btn btn-dark" type="button" data-action="save-support-ticket" data-id="${id}">Save</button><button class="btn btn-light danger-outline" type="button" data-action="delete-support-ticket" data-id="${id}">Delete</button></div></div></td></tr>`;
  }).join('');
  annotateResponsiveTables();
 }
@@ -8345,6 +8345,26 @@ function bindAdminSupportTicketsPage(){
  const selectAll=document.getElementById('adminSupportTicketsSelectAll');
  const body=document.getElementById('adminSupportTicketsBody');
  const statusText=document.getElementById('adminSupportTicketsLastUpdated');
+ const healthText=document.getElementById('supportQueueHealth');
+ const triageToggle=document.getElementById('supportTriageToggle');
+ const triageNext=document.getElementById('supportTriageNext');
+ const triageFirst=document.getElementById('supportTriageFirst');
+ let loadSequence=0;
+ let triageMode=false,triageCursor=null,nextTriageCursor=null;
+ const loadHealth=async()=>{
+  if(!healthText)return;
+  try{
+   const health=extractData(await request('/api/admin/support-tickets/queue-health'))||{};
+   healthText.textContent='Open: '+Number(health.open||0)+' | Overdue: '+Number(health.overdue||0);
+  }catch{healthText.textContent='Queue health is temporarily unavailable.';}
+ };
+ const triagePath=()=>{
+  const params=new URLSearchParams({limit:'25'});
+  const priority=adminSelectValue(priorityFilter,'ALL');
+  if(priority!=='ALL')params.set('priority',priority);
+  if(triageCursor)params.set('cursor',triageCursor);
+  return '/api/admin/support-tickets/triage?'+params.toString();
+ };
  let latestItems=[];
  const selectedIds=new Set();
 
@@ -8387,7 +8407,12 @@ function bindAdminSupportTicketsPage(){
  const load=async(silent=false)=>{
   try{
    if(refreshBtn instanceof HTMLButtonElement)refreshBtn.disabled=true;
-   const data=extractData(await request(buildQuery()))||{};
+   const data=extractData(await request(triageMode?triagePath():buildQuery()))||{};
+   if(sequence!==loadSequence)return;
+   nextTriageCursor=triageMode?data.next_cursor:null;
+   if(triageNext instanceof HTMLButtonElement)triageNext.style.display=nextTriageCursor?"":"none";
+   if(triageFirst instanceof HTMLButtonElement)triageFirst.style.display=triageMode&&triageCursor?"":"none";
+   void loadHealth();
    latestItems=Array.isArray(data.tickets)?data.tickets:[];
    const visibleIdSet=new Set(latestItems.map((item)=>String(item?.id||'').trim()).filter(Boolean));
    Array.from(selectedIds).forEach((id)=>{if(!visibleIdSet.has(id))selectedIds.delete(id);});
@@ -8398,16 +8423,26 @@ function bindAdminSupportTicketsPage(){
    if(body)body.innerHTML=DOMPurify.sanitize('<tr><td colspan="7" class="empty">Unable to load support tickets.</td></tr>');
    if(!silent)toast(errMsg(err),'error');
   }finally{
-   if(refreshBtn instanceof HTMLButtonElement)refreshBtn.disabled=false;
+   if(sequence===loadSequence&&refreshBtn instanceof HTMLButtonElement)refreshBtn.disabled=false;
    syncSelectionUi();
   }
  };
 
+ triageToggle?.addEventListener('click',()=>{
+  triageMode=!triageMode;triageCursor=null;nextTriageCursor=null;
+  if(triageToggle){triageToggle.textContent=triageMode?'Show all tickets':'Show overdue';triageToggle.setAttribute('aria-pressed',String(triageMode));}
+  [searchInput,searchBtn,statusFilter,attachmentFilter].forEach(el=>{if(el)el.disabled=triageMode;});
+  if(triageNext)triageNext.style.display="none";
+  if(triageFirst)triageFirst.style.display="none";
+  load(false).catch(()=>{});
+ });
+ triageFirst?.addEventListener('click',()=>{triageCursor=null;load(false).catch(()=>{});});
+ triageNext?.addEventListener('click',()=>{if(nextTriageCursor){triageCursor=nextTriageCursor;load(false).catch(()=>{});}});
  searchInput?.addEventListener('keydown',(event)=>{if(event.key==='Enter'){event.preventDefault();load(false).catch(()=>{});}});
  searchBtn?.addEventListener('click',()=>{load(false).catch(()=>{});});
  refreshBtn?.addEventListener('click',()=>{load(false).catch(()=>{});});
  statusFilter?.addEventListener('change',()=>{load(false).catch(()=>{});});
- priorityFilter?.addEventListener('change',()=>{load(false).catch(()=>{});});
+ priorityFilter?.addEventListener('change',()=>{triageCursor=null;load(false).catch(()=>{});});
  attachmentFilter?.addEventListener('change',()=>{load(false).catch(()=>{});});
  selectAll?.addEventListener('change',()=>{
   const visibleIds=latestItems.map((item)=>String(item?.id||'').trim()).filter(Boolean);

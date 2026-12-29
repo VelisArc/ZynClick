@@ -75,3 +75,13 @@ Set TRUST_PROXY to the trusted ingress addresses or CIDRs. The API defaults to p
 Set the same randomly generated AI_INTERNAL_API_KEY (at least 32 characters) on the API and AI engine. Set BACKEND_BASE_URL on the AI engine to the API origin. Use TLS outside a trusted private network. The bridge returns 503 until configured and accepts only the dedicated key. Keep it out of browser configuration and logs. The Amplify Compose API accepts the optional key from its private environment file.
 
 The bridge exposes bounded campaign and feedback reads, aggregate impression statistics, and validated optimizer event and snapshot writes. The Python client closes its connection pool on shutdown.
+
+## Support queue
+
+The admin support workspace shows open and overdue counts and can page through
+overdue tickets. Targets measure resolution time from creation for OPEN and
+IN_REVIEW tickets. Configure `SUPPORT_TARGET_LOW_MINUTES`,
+`SUPPORT_TARGET_MEDIUM_MINUTES`, `SUPPORT_TARGET_HIGH_MINUTES`, and
+`SUPPORT_TARGET_URGENT_MINUTES` between 5 and 43200. Defaults are 10080,
+2880, 240, and 60 minutes respectively. The queue health and triage APIs
+require an administrator session. Triage cursors expire after 24 hours.

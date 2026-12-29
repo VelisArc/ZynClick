@@ -1,3 +1,4 @@
+import { getSupportQueueHealth, listOverdueSupportTickets, InvalidSupportCursorError } from '../services/support-queue-health.service';
 import { auditAccountBalance, auditBalancePage } from '../services/balance-audit.service';
 import {
     CampaignStatus,
@@ -141,6 +142,28 @@ const ipParamSchema = z.object({
 });
 
 export default async function adminRoutes(fastify: FastifyInstance) {
+    fastify.get('/api/admin/support-tickets/queue-health', { preHandler: [requireAdmin] },
+        async (_request, reply) => reply.send(apiResponse(await getSupportQueueHealth())));
+    const triageQuery = z.object({
+        priority: z.nativeEnum(SupportTicketPriority).optional(),
+        cursor: z.string().min(1).max(512).optional(),
+        limit: z.coerce.number().int().min(1).max(100).default(25),
+    });
+    fastify.get('/api/admin/support-tickets/triage', {
+        preHandler: [requireAdmin, validateQuery(triageQuery)],
+    }, async (request, reply) => {
+        try {
+            return reply.send(apiResponse(await listOverdueSupportTickets(
+                request.query as z.infer<typeof triageQuery>
+            )));
+        } catch (error) {
+            if (error instanceof InvalidSupportCursorError) {
+                return reply.code(400).send({ success: false, message: error.message });
+            }
+            throw error;
+        }
+    });
+
     fastify.get('/api/admin/billing/integrity', {
         preHandler: [requireAdmin, validateQuery(z.object({
             after: z.string().trim().min(1).max(128).optional(),

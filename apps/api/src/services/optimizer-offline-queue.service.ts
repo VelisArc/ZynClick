@@ -1,6 +1,6 @@
 import { redis } from '../lib/redis';
 import {
-    claimOptimizerWork, finishOptimizerWork, nextOptimizerAttempt, recoverOptimizerClaims,
+    claimOptimizerWork, finishOptimizerWork, nextOptimizerAttempt, recoverOptimizerClaims, renewOptimizerWork, unwrapOptimizerPayload,
 } from './optimizer-work-queue';
 import {
     trainRealtimeModel,
@@ -140,8 +140,10 @@ export async function drainOptimizerTrainingQueue(options?: {
     for (let index = 0; index < batchSize; index += 1) {
         const claim = await claimOptimizerWork();
         if (!claim) break;
+        const renewal = setInterval(() => { void renewOptimizerWork(claim.id).catch(() => {}); }, 60000);
+        renewal.unref();
         try {
-            const parsed = JSON.parse(claim.raw) as QueuedOptimizerTrainingSignal;
+            const parsed = JSON.parse(unwrapOptimizerPayload(claim.raw)) as QueuedOptimizerTrainingSignal;
             if (!isRealtimeModelSignal(parsed)) {
                 throw new Error('Invalid optimizer signal');
             }
@@ -166,6 +168,8 @@ export async function drainOptimizerTrainingQueue(options?: {
                 else deadLettered += 1;
             }
             continue;
+        } finally {
+            clearInterval(renewal);
         }
         // An acknowledgement failure leaves the claim recoverable after its visibility timeout.
         if (await finishOptimizerWork(claim.id, 'ack')) processed += 1;

@@ -9,13 +9,13 @@
   "theme_color": "#ffffff",
   "icons": [
     {
-      "src": "/zynclick-mark.png?v=20260313r16",
+      "src": "/assets/brand/wordmark.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"
     },
     {
-      "src": "/zynclick-mark.png?v=20260313r16",
+      "src": "/assets/brand/wordmark.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any maskable"
@@ -36,5 +36,3 @@
     }
   ]
 }
-
-

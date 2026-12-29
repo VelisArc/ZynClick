@@ -1,0 +1,318 @@
+/* Shared visual system for the public site, account screens and workspace. */
+:root {
+  --p-canvas: #f5f7fa;
+  --p-surface: #ffffff;
+  --p-subtle: #f0f3f7;
+  --p-ink: #172b43;
+  --p-muted: #50647a;
+  --p-line: #dce3eb;
+  --p-accent: #245bc4;
+  --p-accent-hover: #19499f;
+  --p-accent-soft: #eaf1ff;
+  --p-radius: 12px;
+  --p-shadow: 0 2px 6px rgb(23 43 67 / .035), 0 10px 28px rgb(23 43 67 / .045);
+  --p-font: Inter, "Segoe UI", system-ui, sans-serif;
+}
+
+body, body.landing-page, body.app-shell-active {
+  font-family: var(--p-font);
+  color: var(--p-ink);
+  background: var(--p-canvas);
+  -webkit-font-smoothing: antialiased;
+}
+body :is(h1,h2,h3,h4),
+body.landing-page .public-content :is(h1,h2,h3,h4),
+body.app-shell-active .app-shell .app-content :is(h1,h2,h3,h4),
+body:is([data-page="login"],[data-page="signup"]) :is(h1,h2,h3) {
+  font-family: var(--p-font) !important;
+  color: var(--p-ink) !important;
+  font-weight: 650;
+  letter-spacing: -.035em;
+  line-height: 1.2;
+}
+body :is(.muted,.subtle,.section-lead,.hero-text) { color: var(--p-muted); }
+body :is(a,button,input,select,textarea):focus-visible {
+  outline: 2px solid var(--p-accent) !important;
+  outline-offset: 3px;
+}
+
+/* The original name is the brand lockup on every surface. */
+body .brand, body .brand.brand-with-mark, body.app-shell-active .app-topbar-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--p-ink) !important;
+  text-decoration: none;
+  white-space: nowrap;
+}
+body .brand::before, body .brand::after, body .landing-brand::before,
+body .brand-mark { display: none !important; }
+body .brand-lockup { display: inline-flex; flex-direction: column; gap: 2px; }
+body .brand :is(.brand-text,.brand-text-main,.brand-text-accent,.brand-wordmark) {
+  font: 750 1.34rem/1.05 var(--p-font) !important;
+  letter-spacing: -.055em;
+  color: var(--p-ink) !important;
+  background: none !important;
+  -webkit-text-fill-color: currentColor !important;
+}
+body .brand .brand-text-integrated { display: inline-flex; gap: 0; }
+body .brand .brand-caption, body .brand .brand-context {
+  color: var(--p-muted);
+  font: 600 .65rem/1.2 var(--p-font);
+  letter-spacing: .07em;
+  text-transform: uppercase;
+}
+body.app-shell-active .app-topbar-brand .brand-context {
+  border-left: 1px solid var(--p-line);
+  padding-left: 9px;
+}
+
+/* Quiet, aligned navigation and work surfaces. */
+body .site-header, body.landing-page .landing-header,
+body.app-shell-active .app-shell :is(.app-topbar,.app-sidebar) {
+  background: var(--p-surface) !important;
+  border-color: var(--p-line) !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+}
+body.app-shell-active :is(.app-shell,.app-main,.app-content) {
+  background: var(--p-canvas) !important;
+}
+body.app-shell-active .app-content {
+  padding: clamp(20px, 2.5vw, 40px);
+}
+body.app-shell-active .app-sidebar :is(a,button) {
+  color: var(--p-muted);
+  border-radius: 9px !important;
+  box-shadow: none !important;
+}
+body.app-shell-active .app-sidebar :is(a:hover,button:hover) {
+  color: var(--p-ink);
+  background: var(--p-subtle) !important;
+}
+body.app-shell-active .app-sidebar :is(a.active,a[aria-current="page"],button.active) {
+  color: var(--p-accent) !important;
+  background: var(--p-accent-soft) !important;
+  border-color: transparent !important;
+}
+body.app-shell-active .app-sidebar .nav-icon {
+  background: transparent !important;
+  color: inherit !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+body.app-shell-active .app-nav-group-title {
+  color: var(--p-muted);
+  font-size: .68rem;
+  letter-spacing: .11em;
+}
+
+body.app-shell-active .app-shell .app-content :is(.panel,.summary-card,.workspace-page-hero,.dashboard-beacon-card,.card,.service-card,.form-section,.table-wrap,.workspace-toolbar,.website-sidecard,.payment-method-card,.workflow-card,.info-card),
+body:is([data-page="login"],[data-page="signup"]) :is(.auth-card,.info-card),
+body.landing-page :is(.public-content,.policy-content) :is(.panel,.card,.summary-card),
+body.landing-page :is(.feature-card,.resource-card,.trust-card,.workflow-card,.glass-card,.stat-card) {
+  background: var(--p-surface) !important;
+  border: 1px solid var(--p-line) !important;
+  border-radius: var(--p-radius) !important;
+  box-shadow: var(--p-shadow) !important;
+  color: var(--p-ink);
+}
+body.app-shell-active .app-shell .app-content :is(.panel,.summary-card,.workspace-page-hero,.card,.service-card)::before,
+body.app-shell-active .app-shell .app-content :is(.panel,.summary-card,.workspace-page-hero,.card,.service-card)::after {
+  display: none !important;
+}
+body.app-shell-active .app-content .workspace-page-hero {
+  gap: 24px;
+  align-items: start;
+  padding: clamp(22px, 3vw, 40px) !important;
+}
+body.app-shell-active .app-content .workspace-page-hero-copy h1 {
+  max-width: 32ch;
+  font-size: clamp(1.65rem, 2.4vw, 2.35rem);
+  line-height: 1.16;
+}
+body.app-shell-active .app-content .dashboard-beacon-card {
+  background: var(--p-accent-soft) !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+body.app-shell-active .app-content .dashboard-beacon-card :is(strong,p) {
+  color: var(--p-ink) !important;
+}
+body :is(.label,.eyebrow,.hero-panel-kicker) {
+  color: var(--p-muted);
+  font-family: var(--p-font);
+  font-weight: 650;
+  letter-spacing: .085em;
+}
+
+/* Controls share one visual language across forms and data views. */
+body :is(.btn,.nav-cta,.app-icon-btn,.app-profile-toggle,.app-sidebar-toggle) {
+  border-radius: 9px !important;
+  box-shadow: none !important;
+  transition: background-color .16s ease, border-color .16s ease, color .16s ease !important;
+}
+body :is(.btn-dark,.nav-cta,.btn.btn-primary) {
+  background: var(--p-accent) !important;
+  border-color: var(--p-accent) !important;
+  color: #fff !important;
+}
+body :is(.btn-dark,.nav-cta,.btn.btn-primary):hover {
+  background: var(--p-accent-hover) !important;
+  border-color: var(--p-accent-hover) !important;
+}
+body :is(.btn-light,.outline-btn) {
+  background: var(--p-surface) !important;
+  color: var(--p-ink) !important;
+  border: 1px solid var(--p-line) !important;
+}
+body :is(input:not([type="checkbox"]):not([type="radio"]),select,textarea),
+body.app-shell-active .app-shell .app-content :is(input,select,textarea) {
+  border-radius: 8px !important;
+  border-color: var(--p-line) !important;
+  background-color: var(--p-surface);
+  color: var(--p-ink);
+}
+body :is(table,th,td) { border-color: var(--p-line); }
+body :is(th) { background: var(--p-subtle); color: var(--p-muted); }
+body :is(.table-wrap,.table-container) { overflow-x: auto; }
+
+/* Public pages retain their layout with a restrained editorial hierarchy. */
+body.landing-page .hero-section {
+  background: var(--p-surface) !important;
+  border-bottom: 1px solid var(--p-line);
+}
+body.landing-page .hero-section h1 {
+  font-size: clamp(2.35rem, 4.7vw, 4.4rem);
+  line-height: 1.07;
+  letter-spacing: -.06em;
+}
+body.landing-page .hero-section h1 span { color: inherit; }
+body.landing-page .hero-text {
+  font-size: clamp(1rem, 1.4vw, 1.18rem);
+  line-height: 1.65;
+}
+body.landing-page :is(.hero-neo-panel,.hero-board,.hero-readout,.hero-proof article) {
+  background: var(--p-surface) !important;
+  border: 1px solid var(--p-line) !important;
+  border-radius: var(--p-radius) !important;
+  box-shadow: var(--p-shadow) !important;
+}
+body.landing-page :is(.landing-section,.policy-content,.public-content) {
+  background-color: var(--p-canvas);
+}
+body.landing-page .section-head h2 {
+  font-size: clamp(1.65rem, 2.7vw, 2.7rem);
+  line-height: 1.18;
+}
+body.landing-page :is(.feature-icon,.step-badge) {
+  background: var(--p-accent-soft) !important;
+  color: var(--p-accent) !important;
+  border-radius: 9px !important;
+}
+body.landing-page .policy-content { line-height: 1.65; }
+body.landing-page .policy-content :is(.panel,.card) { padding: clamp(20px, 2.5vw, 36px); }
+body:is([data-page="login"],[data-page="signup"]) .auth-layout { gap: 24px; }
+
+/* Transparent motion. No backdrop, panel or blocking overlay is painted. */
+body.workspace-pending { background: var(--p-canvas) !important; }
+#workspaceBootStatus {
+  background: transparent !important;
+  color: var(--p-ink);
+}
+#workspaceBootStatus .workspace-boot-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(100%, 360px);
+  padding: 0;
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0;
+  box-shadow: none !important;
+  text-align: center;
+}
+#workspaceBootStatus .workspace-boot-brand { order: 1; }
+#workspaceBootStatus .workspace-boot-brand strong {
+  font: 750 1.2rem/1.1 var(--p-font);
+  letter-spacing: -.055em;
+}
+#workspaceBootStatus .workspace-boot-card h1 { order: 2; margin: 16px 0 5px; font-size: 1rem; }
+#workspaceBootStatus .workspace-boot-card p { order: 3; margin: 0; color: var(--p-muted); font-size: .9rem; }
+#workspaceBootStatus .workspace-boot-progress {
+  order: 0;
+  width: 48px;
+  height: 48px;
+  margin-bottom: 18px;
+  background: transparent !important;
+  overflow: visible;
+}
+#workspaceBootStatus .workspace-boot-progress::after { display: none !important; }
+.workspace-boot-progress svg { display: block; width: 100%; height: 100%; }
+.boot-orbit-outer, .boot-orbit-inner {
+  stroke: var(--p-accent);
+  stroke-width: 2;
+  stroke-linecap: round;
+  transform-origin: 24px 24px;
+}
+.boot-orbit-outer { stroke-dasharray: 42 78; animation: orbit-forward 1.6s linear infinite; }
+.boot-orbit-inner { stroke-dasharray: 18 58; opacity: .55; animation: orbit-back 1.25s linear infinite; }
+@keyframes orbit-forward { to { transform: rotate(360deg); } }
+@keyframes orbit-back { to { transform: rotate(-360deg); } }
+body .page-loader, body[data-page="home"] .page-loader, body.landing-page .page-loader {
+  position: fixed !important;
+  inset: 0 0 auto !important;
+  width: 100% !important;
+  height: 3px !important;
+  padding: 0 !important;
+  display: block !important;
+  overflow: hidden !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  pointer-events: none !important;
+  opacity: 0;
+  visibility: hidden;
+  z-index: 9999;
+  transition: opacity .15s ease, visibility .15s ease;
+}
+body .page-loader.is-visible, body[data-page="home"] .page-loader.is-visible,
+body.landing-page .page-loader.is-visible { opacity: 1 !important; visibility: visible !important; }
+.page-loader-progress { display: block; position: relative; width: 100%; height: 3px; background: transparent !important; }
+.page-loader-progress::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 32%;
+  border-radius: 99px;
+  background: var(--p-accent);
+  animation: navigation-sweep 1.3s cubic-bezier(.45,0,.55,1) infinite;
+}
+@keyframes navigation-sweep {
+  from { transform: translateX(-110%); }
+  to { transform: translateX(420%); }
+}
+.page-loader .page-loader-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+body.landing-page .reveal {
+  transition-duration: .38s !important;
+  transition-delay: min(var(--reveal-delay, 0ms), 100ms) !important;
+}
+@media (max-width: 760px) {
+  body.app-shell-active .app-content { padding: 16px; }
+  body.landing-page .hero-section h1 { font-size: clamp(2rem, 8.5vw, 3rem); }
+  body .brand .brand-caption { font-size: .6rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .boot-orbit-outer, .boot-orbit-inner, .page-loader-progress::after { animation: none !important; }
+  .page-loader-progress::after { width: 100%; }
+  body .page-loader, body.landing-page .reveal { transition: none !important; }
+}

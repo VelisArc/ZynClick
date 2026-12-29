@@ -963,7 +963,7 @@ function ensurePublisher(){
  }
  return true;
 }
-function dashboardPathForRole(role){const normalized=normalizeRole(role);if(normalized==='ADMIN')return 'admin-dashboard.html';return 'publisher-dashboard.html';}
+function dashboardPathForRole(role){return 'publisher-dashboard.html';}
 function redirectToRoleDashboard(role){navigateReplace(dashboardPathForRole(role));}
 function ensureAdminSession(){
  if(!ensureAuthenticatedSession())return false;
@@ -984,10 +984,6 @@ function ensurePageAccess(pageId){
   return false;
  }
  if(ADMIN_ONLY_PAGES.has(pageId)&&role!=='ADMIN'){
-  redirectToRoleDashboard(role);
-  return false;
- }
- if(PUBLISHER_ONLY_PAGES.has(pageId)&&role==='ADMIN'){
   redirectToRoleDashboard(role);
   return false;
  }
@@ -1017,16 +1013,17 @@ function setActiveNav(){
  });
 }
 function workspaceNavigationGroups(role){
- const admin=normalizeRole(role)==='ADMIN';
- const items=admin?[
-  {href:'admin-dashboard.html',icon:'dashboard',label:'Dashboard'},
+ const admin=role==='ADMIN';
+ const inAdmin=admin&&page.startsWith('admin-');
+ const items=inAdmin?[
+  {href:'admin-dashboard.html',icon:'dashboard',label:'Overview'},
   {href:'admin-users.html',icon:'users',label:'Users'},
   {href:'admin-publisher-queue.html',icon:'queue',label:'Publisher Queue'},
   {href:'admin-campaign-queue.html',icon:'moderation',label:'Campaign Queue'},
   {href:'admin-websites.html',icon:'websites',label:'Websites'},
   {href:'admin-ad-units.html',icon:'inventory',label:'Delivery Rules'},
   {href:'admin-account-deletions.html',icon:'errors',label:'Deletion Queue'},
-  {href:'settings.html',icon:'profile',label:'Profile'}
+  {href:'admin-support-tickets.html',icon:'workflows',label:'Support'}
  ]:[
   {href:'publisher-dashboard.html',icon:'dashboard',label:'Dashboard'},
   {href:'websites.html',icon:'websites',label:'Websites'},
@@ -1035,7 +1032,11 @@ function workspaceNavigationGroups(role){
   {href:'payments.html',icon:'payments',label:'Payments'},
   {href:'settings.html',icon:'profile',label:'Profile'}
  ];
- return [{title:admin?'Admin Workspace':'Workspace',items}];
+ const groups=[{title:inAdmin?'Admin console':'Workspace',items}];
+ if(admin)groups.push({title:'Switch workspace',items:[inAdmin
+  ?{href:'publisher-dashboard.html',icon:'dashboard',label:'User workspace'}
+  :{href:'admin-dashboard.html',icon:'dashboard',label:'Admin console'}]});
+ return groups;
 }
 const APP_SHELL_BREAKPOINT=1100;
 const APP_SIDEBAR_PREF_KEY='zynclick:app-sidebar-collapsed';
@@ -1438,6 +1439,7 @@ function closeWorkspaceOverlays(){
 function syncPageIdentity(pageId){
  page=String(pageId||'').trim().toLowerCase();
  document.body.dataset.page=page;
+ configureProtectedNavigation();
  updateShellPageMeta();
 }
 function bindPolicySectionLinks(){
@@ -1592,7 +1594,7 @@ function setupAppShell(){
  if(!(header instanceof HTMLElement)||!(main instanceof HTMLElement))return;
  const role=currentSessionRole();
  const meta=pageChromeMeta(page,role);
- const dashboardHref=toAppPath(role==='ADMIN'?'admin-dashboard.html':'publisher-dashboard.html');
+ const dashboardHref=toAppPath('publisher-dashboard.html');
  const shell=document.createElement('div');
  shell.className='app-shell';
  const appMain=document.createElement('div');
@@ -1867,7 +1869,7 @@ function configureProtectedNavigation(){
  const nav=document.querySelector('.site-header .nav-links');
  const brand=document.querySelector('.site-header .brand');
  if(brand instanceof HTMLAnchorElement){
-  brand.setAttribute('href',toAppPath(role==='ADMIN'?'admin-dashboard.html':'publisher-dashboard.html'));
+  brand.setAttribute('href',toAppPath('publisher-dashboard.html'));
   applyWorkspaceBrand(brand);
  }
  if(!(nav instanceof HTMLElement))return;
@@ -2318,6 +2320,45 @@ function bindLoginPage(){
 
  setPrimaryLoginButtonState('Sign In',false);
  syncFirebaseAuthUi();
+ const googleBtn=document.getElementById('googleSignInBtn');
+ if(googleBtn instanceof HTMLButtonElement&&hasFirebaseLoginConfig()){
+  const sdkVersion='13.5.1';
+  Promise.all([
+   import('https://www.gstatic.com/firebasejs/'+sdkVersion+'/firebase-app.js'),
+   import('https://www.gstatic.com/firebasejs/'+sdkVersion+'/firebase-auth.js')
+  ]).then(async([appSdk,authSdk])=>{
+   const cfg=firebaseConfig();
+   const app=appSdk.getApps().find(item=>item.name==='zynclick-google')||
+    appSdk.initializeApp({apiKey:cfg.apiKey,authDomain:cfg.authDomain,projectId:cfg.projectId},'zynclick-google');
+   const auth=authSdk.getAuth(app);
+   await authSdk.setPersistence(auth,authSdk.inMemoryPersistence);
+   googleBtn.disabled=false;
+   googleBtn.addEventListener('click',async()=>{
+    if(googleBtn.disabled)return;
+    googleBtn.disabled=true;
+    try{
+     const result=await authSdk.signInWithPopup(auth,new authSdk.GoogleAuthProvider());
+     const idToken=await result.user.getIdToken();
+     const values=formToObject(form);
+     const data=extractData(await request('/api/auth/firebase-login',{method:'POST',auth:false,
+      body:{id_token:idToken,role:'PUBLISHER',allow_account_creation:false,api_key:String(values.api_key||'').trim()||undefined}}));
+     saveSession(data.token,data.user);
+     await authSdk.signOut(auth).catch(()=>{});
+     redirectToRoleDashboard(data.user?.role);
+    }catch(error){
+     const code=String(error?.code||'');
+     const messages={
+      'auth/popup-closed-by-user':'Google sign-in was cancelled.',
+      'auth/popup-blocked':'Allow pop-ups for this site and try again.',
+      'auth/unauthorized-domain':'Google sign-in is not configured for this domain yet.',
+      'auth/operation-not-allowed':'Google sign-in is not enabled in Firebase yet.',
+      'auth/account-exists-with-different-credential':'Use your existing email sign-in method for this account.'
+     };
+     setMessage('loginMessage',messages[code]||errMsg(error),true);
+    }finally{googleBtn.disabled=false;hidePageLoader(0);}
+   });
+  }).catch(()=>{setMessage('loginMessage','Google sign-in is temporarily unavailable. Email sign-in remains available.',true);});
+ }
  try{
   const params=new URLSearchParams(window.location.search);
   if(params.get('signup')==='success'){
@@ -2411,7 +2452,7 @@ function bindLoginPage(){
  if(firebaseResetBtn instanceof HTMLButtonElement && hasFirebaseLoginConfig()){
   const verifyBtn=document.createElement('button');
   verifyBtn.type='button';
-  verifyBtn.className='btn btn-light full-width';
+  verifyBtn.className='auth-text-button';
   verifyBtn.textContent='Send Email Verification';
   firebaseResetBtn.insertAdjacentElement('afterend',verifyBtn);
   verifyBtn.addEventListener('click',async()=>{

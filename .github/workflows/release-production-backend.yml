@@ -18,9 +18,23 @@ jobs:
     env:
       PRODUCTION_API_URL: ${{ vars.PRODUCTION_API_URL }}
     steps:
-      - name: Validate public verification endpoint
+      - name: Validate production configuration
         shell: bash
+        env:
+          DEPLOY_HOST: ${{ vars.PRODUCTION_SSH_HOST }}
+          DEPLOY_USER: ${{ vars.PRODUCTION_SSH_USER }}
+          DEPLOY_REPO_DIR: ${{ vars.PRODUCTION_REPO_DIR }}
+          DEPLOY_KEY: ${{ secrets.PRODUCTION_SSH_PRIVATE_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.PRODUCTION_SSH_KNOWN_HOSTS }}
         run: |
+          missing=0
+          for name in PRODUCTION_API_URL DEPLOY_HOST DEPLOY_USER DEPLOY_REPO_DIR DEPLOY_KEY DEPLOY_KNOWN_HOSTS; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "Missing production configuration: $name"
+              missing=1
+            fi
+          done
+          [[ "$missing" == 0 ]] || exit 1
           [[ "$PRODUCTION_API_URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._/-]*)?$ ]] || {
             echo "Configure an HTTPS PRODUCTION_API_URL."; exit 1;
           }

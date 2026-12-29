@@ -6,6 +6,10 @@ const timeoutMs = (() => {
     return Number.isSafeInteger(value) && value >= 100 && value <= 30000 ? value : 2000;
 })();
 const requireRedis = String(process.env.REQUIRE_REDIS_FOR_READINESS || 'false').toLowerCase() === 'true';
+const cacheMs = (() => {
+    const value = Number(process.env.READINESS_CACHE_MS);
+    return Number.isSafeInteger(value) && value >= 250 && value <= 30000 ? value : 2000;
+})();
 let inFlight: Promise<Readiness> | null = null;
 let cached: { at: number; value: Readiness } | null = null;
 
@@ -33,7 +37,7 @@ async function checkDatabase(): Promise<boolean> {
 
 /** Coalesce probes so monitoring traffic cannot create a database query per request. */
 export function getReadiness(databaseInitialized: boolean): Promise<Readiness> {
-    if (cached && Date.now() - cached.at < 1000) return Promise.resolve(cached.value);
+    if (cached && Date.now() - cached.at < cacheMs) return Promise.resolve(cached.value);
     if (inFlight) return inFlight;
     inFlight = (async () => {
         const database = databaseInitialized && await checkDatabase();

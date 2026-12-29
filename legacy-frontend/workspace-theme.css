@@ -1,0 +1,102 @@
+/* Shared typography, surfaces and controls used by the workspace and account pages. */
+body:not(.landing-page):not([data-page="policy"]),
+body:is([data-page="login"],[data-page="signup"]) {
+  --surface: #fff;
+  --surface-soft: #f8fafc;
+  --ink: #0f172a;
+  --ink-soft: #64748b;
+  --line: #e2e8f0;
+  --line-strong: #cbd5e1;
+  --primary: #2563eb;
+  --primary-strong: #1d4ed8;
+  --shadow-sm: 0 4px 6px -1px rgb(15 23 42 / .05), 0 2px 4px -2px rgb(15 23 42 / .05);
+  color: var(--ink);
+  font-family: Manrope, "Segoe UI", sans-serif;
+  background: #f8fafc;
+}
+
+body.app-shell-active :is(.app-main,.app-content,.app-shell) {
+  background: #f8fafc;
+  color: var(--ink);
+}
+body.app-shell-active :is(.app-topbar,.app-sidebar) {
+  background: #fff;
+  color: var(--ink);
+  border-color: var(--line);
+  box-shadow: none;
+}
+body.app-shell-active .app-sidebar :is(a,button) { color: #475569; }
+body.app-shell-active .app-sidebar :is(a.active,a[aria-current="page"],button.active) {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border-color: #bfdbfe;
+}
+body.app-shell-active .app-content :is(.panel,.summary-card,.service-card,.dashboard-beacon-card,.info-card,.auth-card,.card),
+body:is([data-page="login"],[data-page="signup"]) :is(.auth-card,.info-card),
+body.landing-page .public-content :is(.panel,.card,.summary-card) {
+  background: #fff;
+  color: var(--ink, #0f172a);
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  box-shadow: 0 4px 6px -1px rgb(15 23 42 / .05);
+}
+body.app-shell-active .app-content :is(.panel,.summary-card,.service-card)::before,
+body.app-shell-active .app-content :is(.panel,.summary-card,.service-card)::after { display: none; }
+body.app-shell-active :is(h1,h2,h3,h4,.app-topbar-page),
+body:is([data-page="login"],[data-page="signup"]) :is(h1,h2,h3),
+body.landing-page .public-content :is(h1,h2,h3) {
+  font-family: Outfit, "Segoe UI", sans-serif;
+  color: #0f172a;
+  letter-spacing: -.035em;
+}
+body.app-shell-active :is(input:not([type="checkbox"]):not([type="radio"]),select,textarea),
+body:is([data-page="login"],[data-page="signup"]) :is(input:not([type="checkbox"]):not([type="radio"]),select,textarea) {
+  background-color: #fff;
+  color: #0f172a;
+  border-color: #cbd5e1;
+  border-radius: 8px;
+}
+body.app-shell-active :is(input,select,textarea,button,a):focus-visible,
+body:is([data-page="login"],[data-page="signup"]) :is(input,select,textarea,button,a):focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+body.landing-page .public-content {
+  max-width: 1200px;
+  padding-block: clamp(28px, 5vw, 72px);
+}
+body.landing-page .public-content :is(.panel,.card,.summary-card) {
+  padding: clamp(20px, 3vw, 36px);
+  margin-bottom: 20px;
+}
+body.landing-page .public-content .workflow-hero { background: #f8fafc; }
+body:is([data-page="login"],[data-page="signup"]) .auth-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, .75fr);
+  align-items: start;
+  gap: 24px;
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: clamp(32px, 6vw, 80px) 16px;
+}
+body:is([data-page="login"],[data-page="signup"]) :is(.auth-card,.info-card) {
+  padding: clamp(22px, 3vw, 40px);
+  width: 100%;
+  margin: 0;
+  position: relative;
+}
+body:is([data-page="login"],[data-page="signup"]) :is(.auth-card,.info-card)::before,
+body:is([data-page="login"],[data-page="signup"]) :is(.auth-card,.info-card)::after { display: none; }
+.session-verification-error {
+  max-width: 560px;
+  margin: 12vh auto;
+  padding: 28px;
+  border: 1px solid #e2e8f0;
+  background: #fff;
+  color: #0f172a;
+  border-radius: 12px;
+}
+.session-verification-error a { margin-left: 16px; }
+@media (max-width: 760px) {
+  body:is([data-page="login"],[data-page="signup"]) .auth-layout { grid-template-columns: minmax(0, 1fr); }
+}

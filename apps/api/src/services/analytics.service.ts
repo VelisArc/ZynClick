@@ -1,5 +1,6 @@
 import { Prisma, Role } from '@prisma/client';
 import prisma from '../lib/prisma';
+import { readDailyCampaignCounts } from './daily-analytics.service';
 import { calculateCTR, calculateECPM } from '../utils/helpers';
 
 interface AnalyticsViewer {
@@ -119,60 +120,7 @@ export async function getDailyBreakdown(
     viewer?: AnalyticsViewer
 ) {
     await ensureCampaignAccess(campaignId, viewer);
-
-    const startDate = new Date();
-    startDate.setDate(startDate.getDate() - days);
-
-    const dailyImpressions = await prisma.impression.groupBy({
-        by: ['created_at'],
-        where: {
-            campaign_id: campaignId,
-            created_at: { gte: startDate },
-        },
-        _count: true,
-    });
-
-    const dailyClicks = await prisma.click.groupBy({
-        by: ['created_at'],
-        where: {
-            campaign_id: campaignId,
-            created_at: { gte: startDate },
-        },
-        _count: true,
-    });
-
-    const dailyMap = new Map<string, { impressions: number; clicks: number }>();
-
-    for (let i = 0; i < days; i++) {
-        const date = new Date();
-        date.setDate(date.getDate() - i);
-        dailyMap.set(date.toISOString().split('T')[0], { impressions: 0, clicks: 0 });
-    }
-
-    for (const row of dailyImpressions) {
-        const dateKey = new Date(row.created_at).toISOString().split('T')[0];
-        const existing = dailyMap.get(dateKey);
-        if (existing) {
-            existing.impressions += extractCount(row._count);
-        }
-    }
-
-    for (const row of dailyClicks) {
-        const dateKey = new Date(row.created_at).toISOString().split('T')[0];
-        const existing = dailyMap.get(dateKey);
-        if (existing) {
-            existing.clicks += extractCount(row._count);
-        }
-    }
-
-    return Array.from(dailyMap.entries())
-        .map(([date, stats]) => ({
-            date,
-            impressions: stats.impressions,
-            clicks: stats.clicks,
-            ctr: calculateCTR(stats.clicks, stats.impressions),
-        }))
-        .sort((a, b) => a.date.localeCompare(b.date));
+    return readDailyCampaignCounts(campaignId, Math.max(1, Math.min(365, Math.floor(days))));
 }
 
 export async function getTopCampaigns(limit: number = 10) {

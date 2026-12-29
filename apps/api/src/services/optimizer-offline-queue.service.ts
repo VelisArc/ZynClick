@@ -86,8 +86,15 @@ export async function queueOptimizerTrainingSignal(
     };
 
     try {
-        await redis.rpush(OFFLINE_QUEUE_KEY, JSON.stringify(payload));
-        await redis.ltrim(OFFLINE_QUEUE_KEY, -OFFLINE_QUEUE_MAX_ITEMS, -1);
+        // Keep the queue bounded atomically across concurrent API replicas.
+        await redis.multi()
+            .rpush(OFFLINE_QUEUE_KEY, JSON.stringify(payload))
+            .ltrim(OFFLINE_QUEUE_KEY, -OFFLINE_QUEUE_MAX_ITEMS, -1)
+            .exec().then((results) => {
+                if (!results || results.some(([error]) => error)) {
+                    throw new Error('Optimizer queue transaction failed');
+                }
+            });
         return true;
     } catch {
         return false;

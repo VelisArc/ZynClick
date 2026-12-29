@@ -1,0 +1,132 @@
+import prisma from '../lib/prisma';
+import { getLedgerEffectForTransaction, withLedgerMetadata } from './payment-ledger.service';
+
+const PAGE_SIZE = 500;
+const DEFAULT_LIMIT = 20000;
+
+function asNotes(value: unknown): Record<string, unknown> {
+    return value && typeof value === 'object' && !Array.isArray(value)
+        ? value as Record<string, unknown> : {};
+}
+
+export function verifyLedgerMetadata(notes: Record<string, unknown>): 'valid' | 'invalid' | 'legacy' {
+    if (notes.integrity_hash == null) return 'legacy';
+    if ((notes.balance_bucket !== 'WALLET' && notes.balance_bucket !== 'AD_CREDIT') ||
+        typeof notes.ledger_effect_applied !== 'boolean' ||
+        typeof notes.ledger_effect_amount !== 'number' ||
+        !Number.isFinite(notes.ledger_effect_amount) ||
+        typeof notes.ledger_event !== 'string') return 'invalid';
+    const retention = notes.retention_until == null ? null : new Date(String(notes.retention_until));
+    if (retention && !Number.isFinite(retention.getTime())) return 'invalid';
+    const expected = withLedgerMetadata({}, {
+        bucket: notes.balance_bucket,
+        effectAmount: notes.ledger_effect_amount,
+        applied: notes.ledger_effect_applied,
+        event: notes.ledger_event,
+        referenceType: typeof notes.ledger_reference_type === 'string' ? notes.ledger_reference_type : null,
+        referenceId: typeof notes.ledger_reference_id === 'string' ? notes.ledger_reference_id : null,
+        retentionUntil: retention,
+    });
+    return expected.integrity_hash === notes.integrity_hash ? 'valid' : 'invalid';
+}
+
+async function accountSnapshot(userId: string) {
+    const [account, ledger] = await Promise.all([
+        prisma.user.findUnique({
+            where: { id: userId },
+            select: { wallet_balance: true, ad_credit_balance: true, updated_at: true },
+        }),
+        prisma.paymentTransaction.aggregate({
+            where: { user_id: userId },
+            _count: { _all: true },
+            _max: { updated_at: true },
+        }),
+    ]);
+    if (!account) return null;
+    return { ...account, entries: ledger._count._all, latest: ledger._max.updated_at };
+}
+
+function sameSnapshot(a: NonNullable<Awaited<ReturnType<typeof accountSnapshot>>>,
+    b: NonNullable<Awaited<ReturnType<typeof accountSnapshot>>>) {
+    return a.wallet_balance === b.wallet_balance && a.ad_credit_balance === b.ad_credit_balance &&
+        a.updated_at.getTime() === b.updated_at.getTime() && a.entries === b.entries &&
+        (a.latest?.getTime() ?? null) === (b.latest?.getTime() ?? null);
+}
+
+/** Read-only, bounded ledger inspection. A moving account cannot be declared matched. */
+export async function auditAccountBalance(userId: string, maxEntries = DEFAULT_LIMIT) {
+    const limit = Math.max(1, Math.min(100000, Math.floor(maxEntries)));
+    const before = await accountSnapshot(userId);
+    if (!before) return null;
+
+    let scanned = 0;
+    let lastId: string | undefined;
+    let walletCents = 0;
+    let creditCents = 0;
+    let invalidHashes = 0;
+    let legacyEntries = 0;
+    while (scanned < limit) {
+        const rows = await prisma.paymentTransaction.findMany({
+            where: { user_id: userId, ...(lastId ? { id: { gt: lastId } } : {}) },
+            orderBy: { id: 'asc' },
+            take: Math.min(PAGE_SIZE, limit - scanned),
+            select: {
+                id: true, type: true, status: true, amount: true, provider: true,
+                notes: true, created_at: true,
+            },
+        });
+        if (!rows.length) break;
+        for (const row of rows) {
+            const effect = getLedgerEffectForTransaction(row);
+            walletCents += Math.round(effect.walletDelta * 100);
+            creditCents += Math.round(effect.adCreditDelta * 100);
+            if (!Number.isSafeInteger(walletCents) || !Number.isSafeInteger(creditCents)) {
+                throw new Error('Ledger total exceeds safe integer range');
+            }
+            const verification = verifyLedgerMetadata(asNotes(row.notes));
+            if (verification === 'invalid') invalidHashes++;
+            if (verification === 'legacy') legacyEntries++;
+        }
+        scanned += rows.length;
+        lastId = rows[rows.length - 1].id;
+        if (rows.length < Math.min(PAGE_SIZE, limit - scanned + rows.length)) break;
+    }
+    const after = await accountSnapshot(userId);
+    const stable = Boolean(after && sameSnapshot(before, after) && scanned === before.entries);
+    const walletActual = Math.round(Number(before.wallet_balance || 0) * 100);
+    const creditActual = Math.round(Number(before.ad_credit_balance || 0) * 100);
+    const walletDelta = walletActual - walletCents;
+    const creditDelta = creditActual - creditCents;
+    const status = !after || !sameSnapshot(before, after) ? 'changed_during_scan'
+        : scanned < before.entries ? 'incomplete'
+        : !stable ? 'changed_during_scan'
+        : invalidHashes || walletDelta || creditDelta ? 'review' : 'matched';
+    return {
+        user_id: userId, status, scanned, total_entries: before.entries,
+        invalid_hashes: invalidHashes, legacy_entries: legacyEntries,
+        // Partial or unstable totals are not suitable for reconciliation.
+        balances: stable ? {
+            wallet: { actual: walletActual / 100, expected: walletCents / 100, delta: walletDelta / 100 },
+            ad_credit: { actual: creditActual / 100, expected: creditCents / 100, delta: creditDelta / 100 },
+        } : null,
+    };
+}
+
+/** Keyset pagination keeps platform-wide reviews bounded and resumable. */
+export async function auditBalancePage(after?: string, limit = 10) {
+    const size = Math.max(1, Math.min(20, Math.floor(limit)));
+    const users = await prisma.user.findMany({
+        where: after ? { id: { gt: after } } : {},
+        select: { id: true },
+        orderBy: { id: 'asc' },
+        take: size + 1,
+    });
+    const results = [];
+    for (const user of users.slice(0, size)) {
+        results.push(await auditAccountBalance(user.id, 5000));
+    }
+    return {
+        results,
+        next_cursor: users.length > size ? users[size - 1].id : null,
+    };
+}

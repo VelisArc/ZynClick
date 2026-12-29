@@ -20,6 +20,7 @@ import { ensureAdminAccountFromEnv } from './services/bootstrap.service';
 import { triggerOptimizerCalibrationMaintenance } from './services/optimizer-maintenance.service';
 import { triggerOfflineRetrainingWorker } from './services/optimizer-retraining-worker.service';
 import {
+    drainPlatformMaintenance,
     getPlatformMaintenanceDiagnostics as getPlatformMaintenanceStatus,
     getPlatformMaintenanceTickMs,
     triggerPlatformLifecycleMaintenance,
@@ -219,7 +220,7 @@ const app = Fastify({
     logger: {
         level: NODE_ENV === 'development' ? 'info' : 'warn',
     },
-    trustProxy: true,
+    trustProxy: process.env.TRUST_PROXY || 'loopback, linklocal, uniquelocal',
     bodyLimit: HTTP_BODY_LIMIT_BYTES,
     requestTimeout: HTTP_REQUEST_TIMEOUT_MS,
     connectionTimeout: HTTP_CONNECTION_TIMEOUT_MS,
@@ -434,12 +435,6 @@ async function registerPlugins() {
         ) {
             return;
         }
-
-        void triggerPlatformLifecycleMaintenance({
-            onError: (error) => {
-                request.log.warn({ err: error }, 'Platform lifecycle maintenance failed');
-            },
-        });
 
         await rateLimit(request, reply);
     });
@@ -889,6 +884,7 @@ async function shutdown(signal: NodeJS.Signals) {
             app.server.closeIdleConnections();
         }
         await app.close();
+        await drainPlatformMaintenance();
 
         try {
             await closeKafkaProducer();

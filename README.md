@@ -33,3 +33,7 @@ To regenerate the checked-in gRPC bindings after changing `apps/api/proto/deepct
 ```sh
 python -m grpc_tools.protoc -I apps/api/proto --python_out=apps/api/ai-engine --grpc_python_out=apps/api/ai-engine apps/api/proto/deepctr.proto
 ```
+
+## Operations
+
+See [Operations](docs/operations.md) for readiness, lifecycle jobs, proxy configuration and analytics.

@@ -1,6 +1,7 @@
 import { FastifyReply, FastifyRequest } from 'fastify';
 import prisma from '../lib/prisma';
 import { redis } from '../lib/redis';
+import { consumeWindow, LocalWindowCounter } from '../lib/window-counter';
 import { getClientIP } from '../utils/helpers';
 
 const MAX_REQUESTS = Number.parseInt(process.env.RATE_LIMIT_MAX || '120', 10);
@@ -27,115 +28,30 @@ const FAIL_CLOSED_BAN_CHECK =
         .toLowerCase()
         .trim() === 'true';
 
-type BucketState = {
-    count: number;
-    resetAt: number;
-};
-
-const memoryRateBuckets = new Map<string, BucketState>();
-const memoryAdRateBuckets = new Map<string, BucketState>();
-
-function consumeMemoryBucket(
-    map: Map<string, BucketState>,
-    key: string,
-    windowSeconds: number
-): { count: number; reset: number } {
-    const now = Date.now();
-    const existing = map.get(key);
-    if (!existing || existing.resetAt <= now) {
-        const next: BucketState = {
-            count: 1,
-            resetAt: now + windowSeconds * 1000,
-        };
-        map.set(key, next);
-        return { count: next.count, reset: windowSeconds };
-    }
-
-    existing.count += 1;
-    map.set(key, existing);
-    const reset = Math.max(1, Math.ceil((existing.resetAt - now) / 1000));
-    return { count: existing.count, reset };
-}
+const memoryRateBuckets = new LocalWindowCounter();
+const memoryAdRateBuckets = new LocalWindowCounter();
 
 export async function rateLimit(request: FastifyRequest, reply: FastifyReply): Promise<void> {
-    const ip = getClientIP(request);
-    const key = `rate_limit:${ip}`;
-
-    try {
-        const current = await redis.incr(key);
-
-        if (current === 1) {
-            await redis.expire(key, SAFE_WINDOW_SECONDS);
-        }
-
-        reply.header('X-RateLimit-Limit', SAFE_MAX_REQUESTS);
-        reply.header('X-RateLimit-Remaining', Math.max(0, SAFE_MAX_REQUESTS - current));
-
-        if (current > SAFE_MAX_REQUESTS) {
-            const ttl = await redis.ttl(key);
-            const reset = ttl > 0 ? ttl : SAFE_WINDOW_SECONDS;
-
-            reply.header('X-RateLimit-Reset', reset);
-            reply.header('Retry-After', reset);
-            reply.status(429).send({
-                success: false,
-                message: 'Too many requests. Please try again later.',
-                retryAfter: reset,
-            });
-            return;
-        }
-    } catch {
-        const fallback = consumeMemoryBucket(memoryRateBuckets, key, SAFE_WINDOW_SECONDS);
-        reply.header('X-RateLimit-Limit', SAFE_MAX_REQUESTS);
-        reply.header('X-RateLimit-Remaining', Math.max(0, SAFE_MAX_REQUESTS - fallback.count));
-
-        if (fallback.count > SAFE_MAX_REQUESTS) {
-            reply.header('X-RateLimit-Reset', fallback.reset);
-            reply.header('Retry-After', fallback.reset);
-            reply.status(429).send({
-                success: false,
-                message: 'Too many requests. Please try again later.',
-                retryAfter: fallback.reset,
-            });
-            return;
-        }
+    const key = `rate_limit:${getClientIP(request)}`;
+    const { count, resetSeconds } = await consumeWindow(key, SAFE_WINDOW_SECONDS, memoryRateBuckets);
+    reply.header('X-RateLimit-Limit', SAFE_MAX_REQUESTS);
+    reply.header('X-RateLimit-Remaining', Math.max(0, SAFE_MAX_REQUESTS - count));
+    if (count > SAFE_MAX_REQUESTS) {
+        reply.header('X-RateLimit-Reset', resetSeconds);
+        reply.header('Retry-After', resetSeconds);
+        reply.status(429).send({
+            success: false, message: 'Too many requests. Please try again later.', retryAfter: resetSeconds,
+        });
     }
 }
 
-export async function adServeRateLimit(
-    request: FastifyRequest,
-    reply: FastifyReply
-): Promise<void> {
-    if (SAFE_AD_RATE_LIMIT_MAX <= 0) {
-        return;
-    }
-
-    const ip = getClientIP(request);
-    const key = `ad_rate:${ip}`;
-
-    try {
-        const current = await redis.incr(key);
-
-        if (current === 1) {
-            await redis.expire(key, SAFE_AD_RATE_LIMIT_WINDOW_SECONDS);
-        }
-
-        if (current > SAFE_AD_RATE_LIMIT_MAX) {
-            reply.status(429).send({
-                success: false,
-                message: 'Ad request rate limit exceeded.',
-            });
-            return;
-        }
-    } catch {
-        const fallback = consumeMemoryBucket(memoryAdRateBuckets, key, SAFE_AD_RATE_LIMIT_WINDOW_SECONDS);
-        if (fallback.count > SAFE_AD_RATE_LIMIT_MAX) {
-            reply.status(429).send({
-                success: false,
-                message: 'Ad request rate limit exceeded.',
-            });
-            return;
-        }
+export async function adServeRateLimit(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+    if (SAFE_AD_RATE_LIMIT_MAX <= 0) return;
+    const key = `ad_rate:${getClientIP(request)}`;
+    const { count, resetSeconds } = await consumeWindow(key, SAFE_AD_RATE_LIMIT_WINDOW_SECONDS, memoryAdRateBuckets);
+    if (count > SAFE_AD_RATE_LIMIT_MAX) {
+        reply.header('Retry-After', resetSeconds);
+        reply.status(429).send({ success: false, message: 'Ad request rate limit exceeded.' });
     }
 }
 

@@ -1,3 +1,4 @@
+import { auditAccountBalance, auditBalancePage } from '../services/balance-audit.service';
 import {
     CampaignStatus,
     PublisherStatus,
@@ -140,6 +141,26 @@ const ipParamSchema = z.object({
 });
 
 export default async function adminRoutes(fastify: FastifyInstance) {
+    fastify.get('/api/admin/billing/integrity', {
+        preHandler: [requireAdmin, validateQuery(z.object({
+            after: z.string().trim().min(1).max(128).optional(),
+            limit: z.coerce.number().int().min(1).max(20).default(10),
+        }))],
+    }, async (request, reply) => {
+        const { after, limit } = request.query as { after?: string; limit: number };
+        return reply.send(apiResponse(await auditBalancePage(after, limit)));
+    });
+
+    fastify.get('/api/admin/billing/integrity/:id', {
+        preHandler: [requireAdmin, validateParams(idParamSchema)],
+    }, async (request, reply) => {
+        const { id } = request.params as z.infer<typeof idParamSchema>;
+        const result = await auditAccountBalance(id);
+        if (!result) return reply.code(404).send({ success: false, message: 'Account not found' });
+        return reply.send(apiResponse(result));
+    });
+
+
     fastify.get('/api/admin/stats', { preHandler: [requireAdmin] }, async (_request, reply) => {
         try {
             const stats = await getGlobalStats();

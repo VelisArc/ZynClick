@@ -73,3 +73,26 @@ running API. Dispatch on main. The workflow checks the host revision and invokes
 the existing backup, schema-drift, readiness, and rollback procedure. If main
 moves before the host fetch, dispatch again. The workflow does not provision
 hosts, run schema migrations, or deploy Amplify Hosting. The workflow verifies the public backend after release. The backend script also rolls out an already running AI service. Verify the frontend independently.
+
+### Configure the release environment from an operator workstation
+
+The setup helper uses an existing deployment key and an independently verified
+known_hosts file. It validates local inputs first. With `--apply` it checks GitHub
+access and performs a read-only SSH preflight against the running backend before
+setting the production environment variables and secrets. It requires Bash,
+OpenSSH and an authenticated GitHub CLI account permitted to administer the
+repository environment.
+
+```sh
+bash deploy/amplify/configure-github-release.sh VelisArc/ZynClick \
+  https://api.example.com backend.example.com deploy /srv/zynclick \
+  /secure/path/deploy-key /secure/path/verified-known-hosts
+```
+
+After checking the inputs, repeat the command with `--apply` immediately after
+the script name. This updates existing production environment values. Keep the
+key and known_hosts file outside the repository. Verify the host fingerprint
+through a trusted independent channel before running the helper. If an update
+fails partway through, correct the failure and rerun it. Dispatch the release
+workflow on main after configuration succeeds. The helper does not provision
+a host or change the backend environment.

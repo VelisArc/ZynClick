@@ -1,3 +1,4 @@
+import { signRtbToken } from '../lib/jwt';
 import {
     AdCategory,
     AdUnitCreativePreference,
@@ -837,6 +838,27 @@ export default async function publisherRoutes(fastify: FastifyInstance) {
                 const message = err instanceof Error ? err.message : 'Failed to load earnings';
                 reply.status(500).send({ success: false, message });
             }
+        }
+    );
+
+    fastify.post(
+        '/api/publishers/rtb-token',
+        { preHandler: [requirePublisher] },
+        async (request, reply) => {
+            const user = request.user as JWTPayload;
+            const now = Math.floor(Date.now() / 1000);
+            if (!user.auth_time || now - user.auth_time > 900) {
+                return reply.code(403).send({ success: false, message: 'Sign in again to issue an RTB credential.' });
+            }
+            const token = await signRtbToken({ id: user.id, token_version: user.token_version ?? 0 });
+            await writeAuditLog({
+                actor: { id: user.id, role: user.role }, action: 'publisher.rtb_token_issued',
+                entityType: 'user', entityId: user.id, ip: getClientIP(request),
+                userAgent: request.headers['user-agent'],
+            });
+            return reply.header('Cache-Control', 'no-store').send(apiResponse({
+                token, expires_in_seconds: 2592000, scope: 'rtb:bid',
+            }));
         }
     );
 

@@ -134,3 +134,27 @@ export async function verifyAccessToken(token: string): Promise<AccessTokenPaylo
         return null;
     }
 }
+
+/** RTB credentials have a distinct audience and cannot authenticate workspace APIs. */
+export async function signRtbToken(user: { id: string; token_version: number }) {
+    return new SignJWT({ purpose: 'rtb:bid', token_version: user.token_version })
+        .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
+        .setIssuer(JWT_ISSUER)
+        .setAudience(JWT_AUDIENCE + ':rtb')
+        .setSubject(user.id)
+        .setIssuedAt()
+        .setExpirationTime('30d')
+        .sign(ENCODED_SECRET);
+}
+
+export async function verifyRtbToken(token: string): Promise<{ id: string; token_version: number } | null> {
+    try {
+        const { payload } = await jwtVerify(token, ENCODED_SECRET, {
+            algorithms: ['HS256'], issuer: JWT_ISSUER, audience: JWT_AUDIENCE + ':rtb',
+            requiredClaims: ['sub', 'exp', 'iat'],
+        });
+        if (payload.purpose !== 'rtb:bid' || typeof payload.sub !== 'string' || !payload.sub ||
+            typeof payload.token_version !== 'number' || !Number.isSafeInteger(payload.token_version)) return null;
+        return { id: payload.sub, token_version: payload.token_version };
+    } catch { return null; }
+}

@@ -3,7 +3,7 @@ import { isIP } from 'node:net';
 import { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import prisma from '../lib/prisma';
-import { requirePublisher } from '../middleware/auth';
+import { requireRtbPublisher } from '../middleware/rtb-auth';
 import { adServeRateLimit, checkBannedIP } from '../middleware/rateLimit';
 import { serveAd } from '../services/ad.service';
 import { bannerMarkup, nativeMarkup, parseNative } from '../services/rtb-creative';
@@ -39,7 +39,7 @@ function webUrl(value: string | null | undefined): URL | null {
 }
 export default async function rtbRoutes(fastify: FastifyInstance) {
     fastify.post('/api/rtb/bid', {
-        preHandler: [requirePublisher, checkBannedIP, adServeRateLimit],
+        preHandler: [requireRtbPublisher, checkBannedIP, adServeRateLimit],
         bodyLimit: 65536,
     }, async (request, reply) => {
         reply.header('x-openrtb-version', '2.5').header('Cache-Control', 'no-store');

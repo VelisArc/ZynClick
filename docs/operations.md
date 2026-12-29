@@ -220,3 +220,16 @@ The AI container runs as UID and GID 10001. Existing checkpoint volumes must
 be writable by that identity before upgrading. The release preflight checks
 this permission. The default image uses CPU PyTorch wheels. Override the
 `TORCH_INDEX_URL` build argument for a GPU-compatible image when required.
+
+## RTB credentials
+
+In Websites, issue a server-to-server RTB credential after signing in within
+the last 15 minutes. Store it in the publisher server's secret manager.
+Send it as `Authorization: Bearer <credential>` to `POST /api/rtb/bid` over HTTPS.
+The credential expires after 30 days and is accepted only by the bid endpoint.
+The request must identify a site and ad unit owned by the credential's user.
+
+To revoke credentials, use **Revoke all credentials and sessions** in Websites
+or the sign-out-all control in Settings. This invalidates all RTB credentials
+and workspace sessions for the account. Issue a replacement after signing in
+again. Ordinary sign-out leaves server credentials active.

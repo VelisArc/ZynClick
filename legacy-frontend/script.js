@@ -4422,7 +4422,35 @@ function bindPublisherDashboard(){
  startPageAutoRefresh(()=>loadDashboardData(true));
 }
 
+function bindRtbCredentialControls(){
+ const issue=document.getElementById('issueRtbTokenBtn');
+ const revoke=document.getElementById('revokeRtbTokensBtn');
+ const output=document.getElementById('rtbTokenOutput');
+ const hint=document.getElementById('rtbTokenHint');
+ if(!issue||!revoke||!output)return;
+ issue.addEventListener('click',async()=>{
+  issue.disabled=true;
+  try{
+   const data=extractData(await request('/api/publishers/rtb-token',{method:'POST'}));
+   output.value=String(data.token||'');
+   if(hint)hint.textContent='Copy this credential to your server secret store. It expires in 30 days.';
+  }catch(err){if(hint)hint.textContent=errMsg(err);}
+  finally{issue.disabled=false;}
+ });
+ revoke.addEventListener('click',async()=>{
+  if(!confirm('Revoke all RTB credentials and sign out all workspace sessions?'))return;
+  revoke.disabled=true;
+  try{
+   await request('/api/auth/logout-all',{method:'POST'});
+   output.value='';clearSession();navigateReplace('login.html');
+  }catch(err){if(hint)hint.textContent=errMsg(err);}
+  finally{revoke.disabled=false;}
+ });
+ window.addEventListener('pagehide',()=>{output.value='';});
+}
+
 function bindWebsitesPage(){
+ bindRtbCredentialControls();
  bindCommonLayout();
  const form=document.getElementById('registerPublisherForm');
  const statusBox=document.getElementById('integrationStatusBox');

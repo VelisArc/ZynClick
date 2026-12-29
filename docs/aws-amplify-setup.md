@@ -20,7 +20,23 @@ This setup runs a single-host backend with persistent Docker volumes. It incurs 
    ```
 
    The bootstrap script creates private random secrets in the ignored `deploy/amplify/.env`. Keep a secure backup. The `init` command is for the initial empty database. Review schema changes and back up the database before subsequent changes. No data-loss override is enabled.
-5. Check `https://YOUR_EC2_PUBLIC_DNS/health`. If TLS is not ready, inspect the Caddy logs and verify public DNS and ports 80/443. The stack exposes HTTPS through Caddy. Do not send credentials over plain HTTP.
+
+## Subsequent backend releases
+
+On the existing EC2 backend host, update the clean `main` checkout with
+`git pull --ff-only`, then run `sh deploy/amplify/deploy.sh` from the repository root.
+The script requires Docker Compose and `flock`. It verifies the checkout against
+remote `main`, builds the API image, checks the database schema for drift and
+backs up PostgreSQL before replacing the API container. It waits for readiness and
+restores the previous image if the new container fails to become healthy.
+
+Schema drift stops the release. Apply reviewed migrations separately after taking
+and validating a backup. The script retains database backups and rollback images.
+Set `ZYNCLICK_BACKUP_DIR` to a private durable location if the default
+`$HOME/zynclick-backups` is unsuitable. Back up the upload volume separately and
+copy backups off the host according to your retention policy. The script does not
+deploy the Amplify frontend, which follows its configured branch independently.
+After deployment, check `https://YOUR_EC2_PUBLIC_DNS/health`. If TLS is not ready, inspect the Caddy logs and verify public DNS and ports 80/443. The stack exposes HTTPS through Caddy. Do not send credentials over plain HTTP.
 
 ## Amplify Hosting
 

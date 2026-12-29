@@ -35,6 +35,9 @@ Build the API and web workspaces using the root lockfile. Back up the database
 before schema changes. In the Amplify backend deployment, check Compose service
 health and the public HTTPS `/health` and `/ready` endpoints after rollout.
 Retain the previous image and database backup for recovery.
+For subsequent EC2 backend releases, use `sh deploy/amplify/deploy.sh` on the
+updated backend checkout. See the AWS Amplify setup guide for prerequisites and
+rollback behavior.
 
 Set `RELEASE_REVISION` to the deployed Git commit. After rollout, set
 `PRODUCTION_API_URL` to the public HTTPS API base and `EXPECTED_RELEASE_REVISION`

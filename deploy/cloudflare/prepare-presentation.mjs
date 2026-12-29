@@ -9,6 +9,12 @@ export function preparePresentationScript(script) {
 }
 
 export function preparePresentationHtml(html) {
+  if (/<body\b[^>]*data-page="login"/i.test(html)) {
+    html = html.replace(/<header\b[\s\S]*?<\/header>/i, '<header class="auth-header"><a href="/" class="auth-wordmark" aria-label="ZynClick home">ZynClick</a></header>')
+      .replace(/<div\b[^>]*id="scrollProgress"[^>]*><\/div>/i, '')
+      .replace(/<div\b[^>]*id="homeNavScrim"[^>]*><\/div>/i, '')
+      .replace(/<footer\b[\s\S]*?<\/footer>/gi, '');
+  }
   return html
     .replace(/<span\b[^>]*class="[^"]*\bbrand-mark\b[^"]*"[^>]*>\s*<img\b[^>]*zynclick-mark\.(?:png|svg)[^>]*>\s*<\/span>/gi, '')
     .replace(/<img\b[^>]*zynclick-mark\.(?:png|svg)[^>]*>/gi, '')

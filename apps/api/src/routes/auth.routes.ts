@@ -904,6 +904,10 @@ export default async function authRoutes(fastify: FastifyInstance) {
                     api_key:
                         String(api_key || '').trim() || String(two_step_code || '').trim() || undefined,
                 });
+                if (baseUser.role === Role.ADMIN || isLockedAdminEmail(normalizedEmail)) {
+                    reply.status(403).send({ success: false, message: 'Admin access requires verified Firebase sign-in.' });
+                    return;
+                }
                 const user = await enforceLockedEmailAdminRole(baseUser);
                 if (isPasswordAuthBlockedForRole(user.role)) {
                     await writeAuditLog({
@@ -1078,7 +1082,13 @@ export default async function authRoutes(fastify: FastifyInstance) {
                     return;
                 }
 
-                if ((FIREBASE_REQUIRE_EMAIL_VERIFIED || isPlatformOwnerEmail(email)) && !decoded.email_verified) {
+                // Never link or elevate an unverified identity to an administrative account.
+                const existingPrivilege = !decoded.email_verified
+                    ? await prisma.user.findUnique({ where: { email }, select: { role: true } })
+                    : null;
+                const requiresVerifiedEmail = FIREBASE_REQUIRE_EMAIL_VERIFIED ||
+                    isPlatformOwnerEmail(email) || isLockedAdminEmail(email) || existingPrivilege?.role === Role.ADMIN;
+                if (requiresVerifiedEmail && !decoded.email_verified) {
                     reply.status(403).send({
                         success: false,
                         message: 'Email verification is required in Firebase before login.',

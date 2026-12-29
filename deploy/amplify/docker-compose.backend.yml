@@ -51,6 +51,9 @@ services:
       DATABASE_URL: postgresql://zynclick:${DB_PASSWORD}@postgres:5432/zynclick
       REDIS_URL: redis://redis:6379
       JWT_SECRET: ${JWT_SECRET:?Run bootstrap.sh first}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      ADMIN_NAME: ${ADMIN_NAME:-}
       COOKIE_SECRET: ${COOKIE_SECRET:?Run bootstrap.sh first}
       RECOVERY_API_KEY_SECRET: ${RECOVERY_API_KEY_SECRET:?Run bootstrap.sh first}
       REQUIRE_DB_ON_STARTUP: "true"

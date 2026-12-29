@@ -96,3 +96,14 @@ through a trusted independent channel before running the helper. If an update
 fails partway through, correct the failure and rerun it. Dispatch the release
 workflow on main after configuration succeeds. The helper does not provision
 a host or change the backend environment.
+
+### Initial administrator
+
+For a new installation, set ADMIN_EMAIL, ADMIN_PASSWORD and optionally ADMIN_NAME
+in the private backend .env before starting the API. Use a password of at least
+12 characters and at most 72 UTF-8 bytes. Startup creates the administrator if
+the email is unused. An existing active administrator is preserved without a
+password reset. An existing non-admin or inactive account requires explicit
+administrative resolution. Remove the bootstrap password and email from .env
+after successful creation and recreate the API container to remove them from
+its environment. Keep the account credentials in your secret manager.

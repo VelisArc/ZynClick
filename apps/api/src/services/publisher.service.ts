@@ -1,3 +1,4 @@
+import { withPublisherComplianceLease } from './publisher-compliance-lease';
 import { resolveComplianceStatus } from '../utils/publisher-compliance-state';
 import crypto from 'crypto';
 
@@ -2640,13 +2641,18 @@ export async function rescanApprovedPublishersDue(limit: number = 10) {
     const results = [];
     for (const publisher of publishers) {
         try {
-            const result = await rescanPublisherCompliance(publisher.id, {
-                trigger: 'scheduled_monitor',
-            });
+            const scan = await withPublisherComplianceLease(publisher.id, () =>
+                rescanPublisherCompliance(publisher.id, { trigger: 'scheduled_monitor' })
+            );
+            if (scan.skipped) {
+                results.push({ publisher_id: publisher.id, skipped: true });
+                continue;
+            }
             results.push({
-                publisher_id: result.publisher_id,
-                domain: result.domain,
-                status: result.status,
+                publisher_id: scan.result.publisher_id,
+                domain: scan.result.domain,
+                status: scan.result.status,
+                coordinated: scan.coordinated,
             });
         } catch (error) {
             results.push({

@@ -312,7 +312,7 @@ async function registerPlugins() {
     });
 
     const corsMethods = ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'];
-    const corsAllowedHeaders = ['Content-Type', 'Authorization', 'X-Requested-With'];
+    const corsAllowedHeaders = ['Content-Type', 'Authorization', 'X-Requested-With', 'Idempotency-Key'];
     const corsExposedHeaders = [
         'X-Request-ID',
         'X-RateLimit-Limit',

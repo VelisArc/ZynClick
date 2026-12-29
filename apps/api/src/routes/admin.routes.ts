@@ -1,6 +1,7 @@
 import { getSupportQueueHealth, listOverdueSupportTickets, InvalidSupportCursorError } from '../services/support-queue-health.service';
 import { auditAccountBalance, auditBalancePage } from '../services/balance-audit.service';
 import { getEventPipelineDiagnostics, replayDeadDeliveryEvents } from '../services/events.service';
+import { getCashfreePayoutDiagnostics, reconcileCashfreePayouts } from '../services/cashfree-payout.service';
 import {
     CampaignStatus,
     PublisherStatus,
@@ -145,6 +146,16 @@ const ipParamSchema = z.object({
 });
 
 export default async function adminRoutes(fastify: FastifyInstance) {
+    fastify.get('/api/admin/operations/payouts', { preHandler: [requireAdmin] }, async (_request, reply) => {
+        reply.header('Cache-Control', 'no-store');
+        return reply.send(apiResponse(await getCashfreePayoutDiagnostics()));
+    });
+    fastify.post('/api/admin/operations/payouts/reconcile', { preHandler: [requireAdmin] }, async (request, reply) => {
+        const result = await reconcileCashfreePayouts();
+        await writeAuditLog({ actor: request.user, action: 'admin.payout_reconciliation',
+            entityType: 'cashfree_payout', ip: getClientIP(request), metadata: result });
+        return reply.send(apiResponse(result));
+    });
     fastify.get('/api/admin/support-tickets/queue-health', { preHandler: [requireAdmin] },
         async (_request, reply) => reply.send(apiResponse(await getSupportQueueHealth())));
     const triageQuery = z.object({

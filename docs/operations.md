@@ -1,5 +1,27 @@
 # API operations
 
+## Cashfree withdrawal recovery
+
+Withdrawal requests reserve the wallet balance and persist the payout intent
+before submitting the transfer. Clients should send an `Idempotency-Key`
+containing 8–128 letters, digits, underscores or hyphens. Reuse the same key
+and request details after a timeout. A new key creates a new withdrawal.
+The dashboard retains the key in session storage until it receives a response.
+
+The maintenance worker checks pending transfers after two minutes using the
+original transfer ID. New durable intents can be submitted again with the
+same ID if the provider reports it missing. Existing pending transfers are
+queried without automatic resubmission. Provider errors leave the reservation
+pending for reconciliation. Confirmed failure or reversal restores the wallet
+once. Configure Cashfree credentials and the payout base URL before enabling
+withdrawals. Keep Redis available for reconciliation leases.
+
+Admins can inspect `GET /api/admin/operations/payouts` and trigger a bounded
+pass with `POST /api/admin/operations/payouts/reconcile`. Investigate old
+pending records against the provider dashboard before making manual adjustments.
+Never create a replacement transfer with a new ID while the original is uncertain.
+See [Cashfree transfer status](https://cashfreepayments-d00050e9.mintlify.dev/docs/api-reference/payouts/v2/transfers-v2/get-transfer-status-v2).
+
 ## Delivery event pipeline
 
 Set `KAFKA_ENABLED=true` and `KAFKA_BROKERS` to enable the delivery stream.
@@ -198,5 +220,18 @@ The AI container runs as UID and GID 10001. Existing checkpoint volumes must
 be writable by that identity before upgrading. The release preflight checks
 this permission. The default image uses CPU PyTorch wheels. Override the
 `TORCH_INDEX_URL` build argument for a GPU-compatible image when required.
+
+## RTB credentials
+
+In Websites, issue a server-to-server RTB credential after signing in within
+the last 15 minutes. Store it in the publisher server's secret manager.
+Send it as `Authorization: Bearer <credential>` to `POST /api/rtb/bid` over HTTPS.
+The credential expires after 30 days and is accepted only by the bid endpoint.
+The request must identify a site and ad unit owned by the credential's user.
+
+To revoke credentials, use **Revoke all credentials and sessions** in Websites
+or the sign-out-all control in Settings. This invalidates all RTB credentials
+and workspace sessions for the account. Issue a replacement after signing in
+again. Ordinary sign-out leaves server credentials active.
 
 Release backups are read back with PostgreSQL archive tools before deployment. The release also checks AI archive compression when enabled and writes SHA-256 sidecars. Copy the archives and their sidecars to durable off-host storage. Validate with `sha256sum -c FILE.sha256` from the backup directory. A readable archive does not replace a periodic restore drill on an isolated database.

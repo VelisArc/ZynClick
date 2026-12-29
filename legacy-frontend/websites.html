@@ -317,6 +317,17 @@
                 </div>
             </div>
         </section>
+        <section class="panel">
+            <h2>Server-to-server RTB</h2>
+            <p>Issue a 30-day credential scoped to bidding. Sign in again if your session is older than 15 minutes.</p>
+            <div class="action-row">
+                <button id="issueRtbTokenBtn" class="btn btn-dark" type="button">Issue RTB credential</button>
+                <button id="revokeRtbTokensBtn" class="btn btn-light" type="button">Revoke all credentials and sessions</button>
+            </div>
+            <label for="rtbTokenOutput">New credential</label>
+            <textarea id="rtbTokenOutput" readonly rows="3" autocomplete="off" spellcheck="false"></textarea>
+            <p id="rtbTokenHint" class="muted" role="status">Store the credential securely on your server. It is shown only in this page.</p>
+        </section>
     </main>
 
     <script src="/app-config.js?v=20260312r2"></script>

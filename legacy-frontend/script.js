@@ -498,6 +498,11 @@ function startSessionHeartbeat(){
   refreshSessionIfNeeded(false).catch(()=>{});
  },TOKEN_REFRESH_CHECK_INTERVAL_MS);
 }
+function stopSessionHeartbeat(){
+ if(!SESSION_HEARTBEAT_TIMER)return;
+ window.clearInterval(SESSION_HEARTBEAT_TIMER);
+ SESSION_HEARTBEAT_TIMER=null;
+}
 function formToObject(form){return Object.fromEntries(new FormData(form).entries());}
 function getFormFromEvent(event){
  const current=event&&event.currentTarget;

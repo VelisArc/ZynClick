@@ -5,7 +5,7 @@
 Use `GET /health` for process liveness and `GET /ready` for traffic admission.
 Readiness probes the database and Redis, coalesces concurrent checks, and returns
 503 when a required dependency is unavailable. Redis is optional by default.
-Set `REQUIRE_REDIS_READY=true` where shared rate limits and caching are required.
+Set `REQUIRE_REDIS_FOR_READINESS=true` where shared rate limits and caching are required.
 The Amplify backend Compose configuration enables it.
 
 Set `READINESS_TIMEOUT_MS` (250–10000, default 1500) and

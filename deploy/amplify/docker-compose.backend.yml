@@ -53,7 +53,7 @@ services:
       COOKIE_SECRET: ${COOKIE_SECRET:?Run bootstrap.sh first}
       RECOVERY_API_KEY_SECRET: ${RECOVERY_API_KEY_SECRET:?Run bootstrap.sh first}
       REQUIRE_DB_ON_STARTUP: "true"
-      REQUIRE_REDIS_READY: "true"
+      REQUIRE_REDIS_FOR_READINESS: "true"
       PUBLIC_API_URL: https://${API_HOST:?Set API_HOST}
       APP_BASE_URL: https://${API_HOST}
       PUBLIC_SITE_URL: ${FRONTEND_URL:?Set FRONTEND_URL}

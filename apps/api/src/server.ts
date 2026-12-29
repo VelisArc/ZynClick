@@ -20,11 +20,11 @@ import { ensureAdminAccountFromEnv } from './services/bootstrap.service';
 import { triggerOptimizerCalibrationMaintenance } from './services/optimizer-maintenance.service';
 import { triggerOfflineRetrainingWorker } from './services/optimizer-retraining-worker.service';
 import {
-    getPlatformMaintenanceStatus,
-    PLATFORM_MAINTENANCE_INTERVAL_MS,
+    getPlatformMaintenanceDiagnostics as getPlatformMaintenanceStatus,
+    getPlatformMaintenanceTickMs,
     triggerPlatformLifecycleMaintenance,
 } from './services/platform-maintenance.service';
-import { checkReadiness } from './services/readiness.service';
+import { getReadiness } from './services/readiness.service';
 import { rescanApprovedPublishersDue } from './services/publisher.service';
 import { closeKafkaProducer, initKafkaProducer } from './services/events.service';
 import {
@@ -252,7 +252,7 @@ function startPlatformMaintenanceMonitor() {
                 onError: error => app.log.warn({ err: error }, 'Scheduled platform maintenance failed'),
             });
         }
-    }, PLATFORM_MAINTENANCE_INTERVAL_MS);
+    }, getPlatformMaintenanceTickMs());
     platformMaintenanceTimer.unref();
 }
 
@@ -657,7 +657,7 @@ app.get('/health', async () => {
 // Liveness remains available during dependency outages. Readiness controls traffic admission.
 app.get('/ready', async (_request, reply) => {
     if (shuttingDown) return reply.code(503).send({ ready: false });
-    const result = await checkReadiness();
+    const result = await getReadiness(dbConnected);
     return reply.code(result.ready ? 200 : 503).send({
         ...result,
         maintenance: getPlatformMaintenanceStatus(),

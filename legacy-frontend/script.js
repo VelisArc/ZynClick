@@ -88,6 +88,7 @@ function joinApiUrl(base,path){
 }
 
 const API_BASE_CANDIDATES=buildApiBaseCandidates();
+const USE_SAME_ORIGIN_API=Boolean(window.ZYNCLICK_CONFIG?.SAME_ORIGIN_API);
 let ACTIVE_API_BASE=API_BASE_CANDIDATES[0]||'';
 const state={token:'',user:null,uiLanguage:'en',profile:null,websites:[],adUnits:[],campaigns:[],payments:{current_balance:0,spendable_balance:0,withdrawable_balance:0,ad_credit_balance:0,payout_threshold:100,platform_fee_rate:0.3,publisher_share_rate:0.7,withdrawal_maintenance_rate:0,pending_order_expiry_minutes:20,last_transaction:null,transactions:[],methods:[],integrity:null,default_method:null},accountDeletionRequest:null,report:null};
 let SESSION_REFRESH_IN_FLIGHT=null;
@@ -476,7 +477,7 @@ async function refreshSessionIfNeeded(force=false){
  if(SESSION_REFRESH_IN_FLIGHT)return SESSION_REFRESH_IN_FLIGHT;
  SESSION_REFRESH_IN_FLIGHT=(async()=>{
   try{
-   const data=extractData(await request('/api/auth/refresh',{method:'POST'}));
+   const data=extractData(await request('/api/auth/refresh',{method:'POST',auth:false}));
    if(data && data.user){
     const mergedUser={...(state.user||{}),...(data.user||{})};
     saveSession('',mergedUser);
@@ -726,7 +727,7 @@ async function request(path,opt={}){
  // auth handled by cookies
 
  const isPublicHost=typeof window!=='undefined'&&!['localhost','127.0.0.1'].includes(String(window.location.hostname||'').toLowerCase());
- const candidateList=uniqueCandidates([ACTIVE_API_BASE,...API_BASE_CANDIDATES,'']).filter((candidate)=>{
+ const candidateList=USE_SAME_ORIGIN_API?['']:uniqueCandidates([ACTIVE_API_BASE,...API_BASE_CANDIDATES,'']).filter((candidate)=>{
   if(!candidate||!isPublicHost)return true;
   try{
    const parsed=new URL(candidate);
@@ -1414,8 +1415,7 @@ function buildTopbarBellIcon(){
 async function performUserLogout(){
  if(!confirm('Are you sure you want to logout?'))return;
  try{
-  const response=await fetch('/api/auth/logout',{method:'POST',credentials:'include'});
-  if(!response.ok)throw new Error();
+  await request('/api/auth/logout',{method:'POST',auth:false});
  }catch{toast('Sign out failed. Please try again.');return;}
  clearSession();
  navigateReplace('login.html');
@@ -1453,7 +1453,10 @@ function bindCurrentPage(){
   if(document.body.classList.contains('landing-page'))return bindHomePage();
   return;
  }
- if(AUTH_PAGES.has(page))return page==='login'?bindLoginPage():bindSignupPage();
+ if(AUTH_PAGES.has(page)){
+  if(document.body.classList.contains('landing-page'))bindHomePage();
+  return page==='login'?bindLoginPage():bindSignupPage();
+ }
  if(page==='password-recovery')return bindPasswordRecoveryPage();
  if(page==='policy')return bindHomePage();
  if(PROTECTED_PAGES.has(page)){
@@ -8838,19 +8841,48 @@ window.addEventListener('beforeunload',()=>{
  stopSessionHeartbeat();
 });
 
+function showSessionVerificationError(){
+ const panel=document.createElement('main');
+ panel.className='session-verification-error';
+ const heading=document.createElement('h1');
+ heading.textContent='Unable to verify your session';
+ const message=document.createElement('p');
+ message.textContent='Check your connection and try again. Your session has been kept.';
+ const retry=document.createElement('button');
+ retry.type='button';
+ retry.className='btn btn-dark';
+ retry.textContent='Retry';
+ retry.addEventListener('click',()=>window.location.reload());
+ const login=document.createElement('a');
+ login.href=toAppPath('login.html');
+ login.textContent='Go to login';
+ login.addEventListener('click',()=>clearSession());
+ panel.append(heading,message,retry,login);
+ document.body.replaceChildren(panel);
+ clearAppShellPreload();
+}
+
 async function init(){
+ let verifiedProfile=null;
  // Verify the HttpOnly session cookie before using cached profile information.
  if(PROTECTED_PAGES.has(page)||localStorage.getItem(STORAGE_KEYS.user)){
   try{
-   const response=await fetch('/api/auth/me',{credentials:'include'});
-   if(!response.ok)throw new Error();
-   const payload=await response.json();
-   saveSession('',extractData(payload));
-  }catch{clearSession();}
+   const profile=extractData(await request('/api/auth/me',{auth:false}));
+   if(!profile?.id||!normalizeRoleStrict(profile.role))throw new Error('Invalid session response');
+   verifiedProfile=profile;
+   saveSession('',profile);
+  }catch(error){
+   if(error.status===401||error.status===403){clearSession();}
+   else if(PROTECTED_PAGES.has(page)){
+    showSessionVerificationError();
+    return;
+   }
+  }
  }
  try{
  bindPageLoader();
  hydrate();
+ if(!verifiedProfile)state.user=null;
  state.uiLanguage=getPreferredUiLanguage();
   document.documentElement.dataset.i18nTitleOriginal=document.title;
   registerPwa();

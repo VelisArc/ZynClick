@@ -2,7 +2,7 @@
 // Point first-party ad tags at the configured API and allow that origin in CSP.
 export function allowApiInCsp(policy, apiBase) {
   const origin = new URL(apiBase).origin;
-  return policy.replace(/\b(script-src|connect-src)\s+([^;"\n]+)/gi, (match, directive, sources) => {
+  return policy.replace(/\b(script-src|connect-src)\s+([^;"\r\n]+)/gi, (match, directive, sources) => {
     if (sources.trim().split(/\s+/).includes(origin)) return match;
     return `${directive} ${sources.trimEnd()} ${origin}`;
   });

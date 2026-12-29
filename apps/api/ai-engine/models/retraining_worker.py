@@ -61,12 +61,20 @@ async def trigger_retraining(source: str = "manual") -> dict:
                 replayable.append((sig, C.OFFLINE_RETRAIN_CLICK_PRIORITY if is_click else 1.0, is_click))
 
             replayable.sort(key=lambda x: x[1], reverse=True)
-            re_ev = sum(1 for p in range(min(C.OFFLINE_RETRAIN_PASSES, len(C.OFFLINE_RETRAIN_PASS_DECAY))) 
-                        for sig, _, is_click in replayable 
-                        if not [await train(sig, lr_mult=C.OFFLINE_RETRAIN_LEARNING_MULTIPLIER * C.OFFLINE_RETRAIN_PASS_DECAY[p])])
-
+            successful = set()
+            failed_updates = 0
+            passes = min(C.OFFLINE_RETRAIN_PASSES, len(C.OFFLINE_RETRAIN_PASS_DECAY))
+            for p in range(passes):
+                for index, (sig, _, _) in enumerate(replayable):
+                    if await train(sig, lr_mult=C.OFFLINE_RETRAIN_LEARNING_MULTIPLIER * C.OFFLINE_RETRAIN_PASS_DECAY[p]):
+                        successful.add(index)
+                    else:
+                        failed_updates += 1
+            clicks = sum(1 for index in successful if replayable[index][2])
             _last_summary = {"enabled": True, "source": source, "queue_processed": qs.get("processed", 0),
-                             "replayed_events": len(replayable), "skipped_reason": None if replayable else "no_events",
+                             "replayed_events": len(successful), "replayed_clicks": clicks,
+                             "replayed_impressions": len(successful) - clicks, "failed_updates": failed_updates,
+                             "skipped_reason": None if successful else "no_successful_updates",
                              "ran_at": datetime.now(timezone.utc).isoformat(), "duration_ms": int((time.time()-t0)*1000)}
             return _last_summary
         finally:

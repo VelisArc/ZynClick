@@ -3,11 +3,11 @@ Realtime CTR Prediction Model — Online logistic regression with SGD+Momentum+A
 cross-feature interactions, multi-resolution time decay, and UCB exploration.
 """
 from __future__ import annotations
-import math, time, logging
+import math, time, logging, json
 from datetime import datetime, timezone
 from dataclasses import dataclass, field
 from utils.math_utils import clamp, sigmoid, logit, clip_gradient, normalize_interest_list, cross_feature_hash, triple_feature_hash
-from utils.cache import get_cache, set_cache
+from utils.cache import get_cache, set_cache, get_redis
 import config as C
 
 logger = logging.getLogger(__name__)
@@ -209,7 +209,6 @@ async def load_state() -> ModelState:
     if (c := await get_cache(MODEL_CACHE_KEY)): _state, _state_loaded_at = ModelState.from_dict(c), time.time(); return _state
     if _state: return _state
     _state, _state.updated_at, _state.last_decay_at, _state_loaded_at = ModelState(), datetime.now(timezone.utc).isoformat(), datetime.now(timezone.utc).isoformat(), time.time()
-    await set_cache(MODEL_CACHE_KEY, _state.to_dict(), MODEL_TTL)
     return _state
 
 async def load_calibration() -> CalibrationProfile:
@@ -256,13 +255,35 @@ async def score_campaign_batch(inputs: list[ScoreInput], variant: str = "live", 
             sample_size=round(imps, 2), exploration_bonus=round(eb, 5))
     return res
 
-async def train(sig: TrainingSignal, lr_mult: float = 1.0):
+async def train(sig: TrainingSignal, lr_mult: float = 1.0) -> bool:
+    # Node and Python share this Redis key. Re-read on conflicts and publish
+    # only a state derived from the exact version that was compared.
+    global _state, _state_loaded_at
+    compare_and_set = """
+local current = redis.call('GET', KEYS[1]) or ''
+if current ~= ARGV[1] then return 0 end
+redis.call('SET', KEYS[1], ARGV[2], 'EX', ARGV[3])
+return 1
+"""
     try:
-        st = await load_state(); _apply_time_decay(st); _update(st, sig, lr_mult); await persist_state(st)
-        return True
-    except Exception as e:
-        logger.warning("train error: %s", e)
-        return False
+        redis = await get_redis()
+        for _ in range(5):
+            raw = await redis.get(MODEL_CACHE_KEY)
+            st = ModelState.from_dict(json.loads(raw)) if raw else ModelState()
+            _apply_time_decay(st)
+            _update(st, sig, lr_mult)
+            st.version = MODEL_STATE_VERSION
+            st.updated_at = datetime.now(timezone.utc).isoformat()
+            if not st.last_decay_at:
+                st.last_decay_at = st.updated_at
+            encoded = json.dumps(st.to_dict(), separators=(",", ":"), allow_nan=False)
+            if await redis.eval(compare_and_set, 1, MODEL_CACHE_KEY, raw or "", encoded, MODEL_TTL):
+                _state, _state_loaded_at = st, time.time()
+                return True
+        logger.warning("Concurrent optimizer updates exceeded retry limit")
+    except Exception as exc:
+        logger.warning("Optimizer update was not persisted: %s", exc)
+    return False
 
 async def get_diagnostics() -> dict:
     st, cal = await load_state(), await load_calibration()

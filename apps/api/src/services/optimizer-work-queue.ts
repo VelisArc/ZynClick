@@ -86,9 +86,18 @@ export async function finishOptimizerWork(
 // Keep the original JSON as a string so Redis Lua never changes empty arrays.
 export function unwrapOptimizerPayload(raw: string): string {
     try {
-        const value = JSON.parse(raw) as Record<string, unknown>;
-        return value && value._zynclick_retry_v1 === true && typeof value.payload === 'string'
-            ? value.payload : raw;
+        const envelope = JSON.parse(raw) as Record<string, unknown>;
+        const payload = envelope && envelope._zynclick_retry_v1 === true && typeof envelope.payload === 'string'
+            ? envelope.payload : raw;
+        const value = JSON.parse(payload) as Record<string, unknown>;
+        if (!value || typeof value !== 'object' || Array.isArray(value) || value.campaignId) return payload;
+        // Older Python producers used snake_case on the same Redis queue.
+        if (typeof value.campaign_id !== 'string') return payload;
+        return JSON.stringify({
+            ...value, campaignId: value.campaign_id, campaignCategory: value.campaign_category,
+            adUnitCategory: value.ad_unit_category, deviceTarget: value.device_target,
+            creativeMode: value.creative_mode,
+        });
     } catch { return raw; }
 }
 

@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import prisma from '../lib/prisma';
+import { getReadiness } from '../services/readiness.service';
 
 // This bridge is opt-in and uses a separate credential from user sessions.
 // Never accept a missing or short key, including in development.
@@ -71,6 +72,11 @@ function jsonInput(value: Record<string, unknown> | null | undefined) {
 export default async function aiInternalRoutes(app: FastifyInstance) {
     app.addHook('onRequest', authenticateBridge);
     const options = { bodyLimit: 65536 };
+    app.get('/api/internal/ai/health', async (_request, reply) => {
+        const state = await getReadiness(true);
+        if (!state.ready) reply.code(503);
+        return { ready: state.ready };
+    });
     app.post('/api/internal/ai/campaigns', options, async (request, reply) => {
         const parsed = idsSchema.safeParse(request.body);
         if (!parsed.success) return reply.code(400).send({ error: 'Invalid campaign IDs' });

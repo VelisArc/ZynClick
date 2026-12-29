@@ -43,6 +43,13 @@ async def proxy_request(
         return None
 
 
+async def check_backend() -> bool:
+    if len(AI_INTERNAL_API_KEY) < 32:
+        return False
+    result = await proxy_request("GET", "/api/internal/ai/health")
+    return isinstance(result, dict) and result.get("ready") is True
+
+
 async def close_client() -> None:
     global _client
     if _client is not None:

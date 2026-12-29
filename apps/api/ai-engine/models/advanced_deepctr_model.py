@@ -29,7 +29,7 @@ logger = logging.getLogger(__name__)
 
 # Device Configuration
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
-WEIGHTS_PATH = os.path.join(os.path.dirname(__file__), "deepfm_weights_v2.pth")
+WEIGHTS_PATH = os.getenv("AI_WEIGHTS_PATH", os.path.join(os.path.dirname(__file__), "deepfm_weights_v2.pth"))
 
 class GlobalDeepCTREngine:
     def __init__(self):
@@ -103,7 +103,7 @@ class GlobalDeepCTREngine:
         """Load trained weights if they exist, to retain memory across restarts."""
         if os.path.exists(WEIGHTS_PATH):
             try:
-                self.model.load_state_dict(torch.load(WEIGHTS_PATH, map_location=DEVICE))
+                self.model.load_state_dict(torch.load(WEIGHTS_PATH, map_location=DEVICE, weights_only=True))
                 self.checkpoint_loaded = True
                 logger.info(f"Loaded existing DeepFM weights from {WEIGHTS_PATH}")
             except Exception as e:
@@ -114,6 +114,7 @@ class GlobalDeepCTREngine:
     def save_weights(self):
         """Save model weights to disk safely."""
         try:
+            os.makedirs(os.path.dirname(os.path.abspath(WEIGHTS_PATH)), exist_ok=True)
             temporary_path = WEIGHTS_PATH + ".tmp"
             torch.save(self.model.state_dict(), temporary_path)
             os.replace(temporary_path, WEIGHTS_PATH)

@@ -3,16 +3,18 @@ ZynClick AI Engine — Unified FastAPI Server (v2.0)
 All 9 components in one clean API.
 """
 from __future__ import annotations
-import logging, sys, os, math
+import asyncio, hashlib, hmac, logging, sys, os, math
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, ValidationError, model_validator
 from contextlib import asynccontextmanager
 from config import AI_ENGINE_HOST, AI_ENGINE_PORT
-from utils.db import close_client
+from utils.db import close_client, check_backend
+from utils.cache import close_redis, is_redis_ready
 import config as C
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(name)s] %(levelname)s: %(message)s")
@@ -30,6 +32,8 @@ from models.campaign_variants import preview_variants as cv_preview
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("🚀 ZynClick AI Engine v2.0 starting on :%d", AI_ENGINE_PORT)
+    if (C.AI_ENGINE_REQUIRE_AUTH or C.AI_INTERNAL_API_KEY) and len(C.AI_INTERNAL_API_KEY) < 32:
+        raise RuntimeError("AI_INTERNAL_API_KEY must contain at least 32 characters")
     grpc_server = None
     if os.getenv("AI_ENGINE_GRPC_ENABLED", "false").lower() == "true":
         from grpc_server import start_grpc
@@ -38,6 +42,7 @@ async def lifespan(app: FastAPI):
         yield
     finally:
         await close_client()
+        await close_redis()
         if grpc_server is not None:
             await grpc_server.stop(5)
         logger.info("🛑 ZynClick AI Engine shutting down")
@@ -48,6 +53,17 @@ ai_origins = [origin.strip() for origin in os.getenv("AI_CORS_ORIGINS", "").spli
 if ai_origins:
     app.add_middleware(CORSMiddleware, allow_origins=ai_origins, allow_credentials=False,
                        allow_methods=["GET", "POST"], allow_headers=["Content-Type", "Authorization"])
+
+
+@app.middleware("http")
+async def authenticate_ai_requests(request: Request, call_next):
+    key = C.AI_INTERNAL_API_KEY
+    if request.method != "OPTIONS" and request.url.path.startswith("/api/ai/") and key:
+        supplied = request.headers.get("X-ZynClick-Internal-Key", "")
+        if not hmac.compare_digest(hashlib.sha256(key.encode()).digest(),
+                                   hashlib.sha256(supplied.encode()).digest()):
+            return JSONResponse(status_code=401, content={"error": "Unauthorized"})
+    return await call_next(request)
 
 COMPONENTS = ["ctr_model", "optimizer", "health", "queue", "retrain", "variants"]
 
@@ -100,6 +116,7 @@ class TrainReq(FeatureRequest):
     creative_mode: str = "IMAGE_WITH_LINK"
     label: int = Field(default=0, ge=0, le=1)
     lr_multiplier: float = Field(default=1.0, allow_inf_nan=False)
+    baseline_already_applied: bool = False
     ip: str = "unknown"
     user_agent: str = ""
     dwell_time_ms: int = 500
@@ -119,6 +136,21 @@ async def root():
 async def health():
     return {"status": "healthy"}
 
+
+
+@app.get("/ready")
+async def readiness():
+    try:
+        redis_ok, backend_ok = await asyncio.wait_for(asyncio.gather(
+            is_redis_ready() if C.AI_REQUIRE_REDIS else asyncio.sleep(0, result=True),
+            check_backend() if C.AI_REQUIRE_BACKEND else asyncio.sleep(0, result=True),
+        ), timeout=4)
+    except Exception as exc:
+        logger.warning("AI readiness probe failed: %s", exc)
+        redis_ok, backend_ok = False, False
+    ready = bool(redis_ok and backend_ok)
+    return JSONResponse(status_code=200 if ready else 503,
+                        content={"ready": ready, "redis": redis_ok, "backend": backend_ok})
 
 # ── CTR Model ────────────────────────────────────────────────────
 
@@ -178,20 +210,23 @@ async def api_score(req: ScoreBatchReq):
 
 @app.post("/api/ai/train")
 async def api_train(req: TrainReq):
+    # Node sends this flag after its own shared baseline update. The optional
+    # DeepCTR model can still learn without applying the baseline twice.
     try:
         from models.advanced_deepctr_model import deepctr_engine
-        signal = req.model_dump()
-        result = await deepctr_engine.train_realtime(signal)
+        result = await deepctr_engine.train_realtime(req.model_dump())
         if result.get("status") == "dropped_fraud":
             return {"trained": False, "reason": "fraud_filter_dropped"}
-            
-        # Also feed the old model for redundancy
-        await ctr_train(_to_signal(req), lr_mult=req.lr_multiplier)
-        return {"trained": True, "engine": "deepctr"}
-    except Exception as e:
-        logger.error(f"DeepCTR train failed: {e}")
+    except Exception as exc:
+        logger.warning("DeepCTR training unavailable: %s", exc)
+        if req.baseline_already_applied:
+            return {"trained": False, "reason": "deepctr_unavailable"}
         trained = await ctr_train(_to_signal(req), lr_mult=req.lr_multiplier)
         return {"trained": bool(trained), "engine": "fallback"}
+    if not req.baseline_already_applied:
+        trained = await ctr_train(_to_signal(req), lr_mult=req.lr_multiplier)
+        return {"trained": bool(trained), "engine": "deepctr_and_baseline"}
+    return {"trained": True, "engine": "deepctr"}
 
 @app.get("/api/ai/diagnostics")
 async def api_diagnostics():

@@ -1198,7 +1198,8 @@ export async function scoreCampaignBatch(
             const response = await fetch(`${aiEngineUrl}/api/ai/score`, {
                 method: 'POST',
                 dispatcher: aiDispatcher,
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'application/json',
+                ...(process.env.AI_INTERNAL_API_KEY?.trim() ? { 'X-ZynClick-Internal-Key': process.env.AI_INTERNAL_API_KEY.trim() } : {}) },
                 body: JSON.stringify({
                 inputs: inputs.map(input => ({
                     campaign_id: input.campaignId,
@@ -1334,7 +1335,8 @@ function notifyAiEngine(signal: RealtimeModelSignal, options?: RealtimeModelTrai
         const aiEngineUrl = process.env.AI_ENGINE_URL || 'http://127.0.0.1:8100';
         void fetch(`${aiEngineUrl}/api/ai/train`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json',
+                ...(process.env.AI_INTERNAL_API_KEY?.trim() ? { 'X-ZynClick-Internal-Key': process.env.AI_INTERNAL_API_KEY.trim() } : {}) },
             body: JSON.stringify({
                 campaign_id: signal.campaignId,
                 campaign_category: signal.campaignCategory,
@@ -1345,6 +1347,7 @@ function notifyAiEngine(signal: RealtimeModelSignal, options?: RealtimeModelTrai
                 interests: signal.interests,
                 label: signal.label,
                 lr_multiplier: options?.learningRateMultiplier ?? 1,
+                baseline_already_applied: true,
                 dwell_time_ms: signal.dwellTimeMs || 1500,
                 user_agent: signal.userAgent || "user",
                 ip: signal.ip || "unknown"

@@ -55,6 +55,7 @@ services:
       RECOVERY_API_KEY_SECRET: ${RECOVERY_API_KEY_SECRET:?Run bootstrap.sh first}
       REQUIRE_DB_ON_STARTUP: "true"
       AI_INTERNAL_API_KEY: ${AI_INTERNAL_API_KEY:-}
+      AI_ENGINE_URL: ${AI_ENGINE_URL:-http://127.0.0.1:8100}
       REQUIRE_REDIS_FOR_READINESS: "true"
       PUBLIC_API_URL: https://${API_HOST:?Set API_HOST}
       APP_BASE_URL: https://${API_HOST}
@@ -76,6 +77,32 @@ services:
       timeout: 5s
       retries: 20
       start_period: 30s
+  ai:
+    profiles: ["ai"]
+    build:
+      context: ../../apps/api/ai-engine
+    depends_on:
+      api:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      BACKEND_BASE_URL: http://api:3000
+      REDIS_URL: redis://redis:6379
+      AI_INTERNAL_API_KEY: ${AI_INTERNAL_API_KEY:-}
+      AI_ENGINE_REQUIRE_AUTH: "true"
+      AI_REQUIRE_REDIS: "true"
+      AI_REQUIRE_BACKEND: "true"
+      AI_WEIGHTS_PATH: /var/lib/zynclick/ai/deepfm.pth
+    volumes:
+      - ai_weights:/var/lib/zynclick/ai
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8100/ready', timeout=4)"]
+      interval: 20s
+      timeout: 5s
+      retries: 15
+      start_period: 60s
   caddy:
     image: caddy:2.9
     depends_on:
@@ -92,6 +119,7 @@ services:
       - caddy_config:/config
     restart: unless-stopped
 volumes:
+  ai_weights:
   postgres_data:
   redis_data:
   uploads:

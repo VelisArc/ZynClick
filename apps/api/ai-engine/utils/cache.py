@@ -21,8 +21,15 @@ async def get_redis() -> aioredis.Redis:
     """Return a shared async Redis connection."""
     global _pool
     if _pool is None:
-        _pool = aioredis.from_url(REDIS_URL, decode_responses=True)
+        _pool = aioredis.from_url(REDIS_URL, decode_responses=True, socket_connect_timeout=2, socket_timeout=2)
     return _pool
+
+
+async def close_redis() -> None:
+    global _pool
+    if _pool is not None:
+        await _pool.aclose()
+        _pool = None
 
 
 async def get_cache(key: str) -> Any | None:

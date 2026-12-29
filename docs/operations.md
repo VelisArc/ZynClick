@@ -91,3 +91,23 @@ The optional Amplify Compose AI service runs privately under the `ai` profile. S
 The optional AI service stores DeepFM checkpoints in the `ai_weights` volume. Back up this volume with the database and use one writer per checkpoint path. For other deployments set `AI_WEIGHTS_PATH` to a writable persistent file.
 
 Optional AI gRPC binds to loopback by default. Non-local binds require the internal key and both `AI_GRPC_TLS_CERT` and `AI_GRPC_TLS_KEY`. When the key is configured, clients must send it as `x-zynclick-internal-key` gRPC metadata.
+
+## Coordinated AI releases
+
+On the backend host, run `sh deploy/amplify/deploy.sh --with-ai` to enable
+the private AI service after configuring the shared key and
+`AI_ENGINE_URL=http://ai:8100` in the private environment. Subsequent releases
+automatically include a running AI service. Without a configured URL, the API
+uses its local model and makes no AI HTTP requests.
+
+The release builds both images before rollout, checks the AI credential,
+backs up the database and the persistent checkpoint, and waits for service
+health. Failed rollouts restore the previous images. On a first AI rollout
+failure, the new AI service is stopped. Check the retained backups and logs
+before retrying. Restore checkpoint backups manually when needed to avoid
+overwriting newer training data.
+
+The AI container runs as UID and GID 10001. Existing checkpoint volumes must
+be writable by that identity before upgrading. The release preflight checks
+this permission. The default image uses CPU PyTorch wheels. Override the
+`TORCH_INDEX_URL` build argument for a GPU-compatible image when required.

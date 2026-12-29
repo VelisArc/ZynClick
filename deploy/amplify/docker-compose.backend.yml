@@ -55,7 +55,7 @@ services:
       RECOVERY_API_KEY_SECRET: ${RECOVERY_API_KEY_SECRET:?Run bootstrap.sh first}
       REQUIRE_DB_ON_STARTUP: "true"
       AI_INTERNAL_API_KEY: ${AI_INTERNAL_API_KEY:-}
-      AI_ENGINE_URL: ${AI_ENGINE_URL:-http://127.0.0.1:8100}
+      AI_ENGINE_URL: ${AI_ENGINE_URL:-}
       REQUIRE_REDIS_FOR_READINESS: "true"
       PUBLIC_API_URL: https://${API_HOST:?Set API_HOST}
       APP_BASE_URL: https://${API_HOST}
@@ -78,6 +78,7 @@ services:
       retries: 20
       start_period: 30s
   ai:
+    image: zynclick-amplify-ai:local
     profiles: ["ai"]
     build:
       context: ../../apps/api/ai-engine

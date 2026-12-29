@@ -7,11 +7,13 @@ grpcio==1.68.1
 protobuf==5.29.6
 httpx==0.28.1
 python-dotenv==1.0.1
-numpy==2.2.1
+numpy==1.26.4
 
 # Deep Learning (Industry Standard)
 torch==2.5.1
 deepctr-torch==0.2.9
+# DeepCTR imports TensorFlow's legacy Keras callbacks at module import time.
+tensorflow==2.18.0
 scikit-learn==1.6.1
 
 # Utilities

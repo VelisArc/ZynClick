@@ -185,7 +185,7 @@ async def api_score(req: ScoreBatchReq):
         req.bid_lift_multiplier, req.score_weight_multiplier, req.cold_start_multiplier)
     # A newly initialized neural network has random weights. Use the trained
     # checkpoint only after one has been saved by the training worker.
-    checkpoint = os.path.join(os.path.dirname(__file__), "models", "deepfm_weights_v2.pth")
+    checkpoint = os.getenv("AI_WEIGHTS_PATH", os.path.join(os.path.dirname(__file__), "models", "deepfm_weights_v2.pth"))
     try:
         if os.path.isfile(checkpoint) and candidates:
             from models.advanced_deepctr_model import deepctr_engine

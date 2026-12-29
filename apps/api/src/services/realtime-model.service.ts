@@ -1177,6 +1177,13 @@ const aiDispatcher = new Agent({
     connections: 500,
 });
 
+// An explicitly empty URL disables the optional engine in production deployments.
+function getAiEngineUrl(): string {
+    return process.env.AI_ENGINE_URL === undefined
+        ? 'http://127.0.0.1:8100'
+        : (process.env.AI_ENGINE_URL || '').trim().replace(/\/+$/, '');
+}
+
 export async function scoreCampaignBatch(
     inputs: RealtimeModelScoreInput[],
     options?: RealtimeModelScoreOptions
@@ -1192,9 +1199,9 @@ export async function scoreCampaignBatch(
     const circuit = globalThis.__zynclickCircuit || { failures: 0, lastFailure: 0 };
     globalThis.__zynclickCircuit = circuit;
 
-    if (circuit.failures < 5 || (Date.now() - circuit.lastFailure > 10000)) {
+    const aiEngineUrl = getAiEngineUrl();
+    if (aiEngineUrl && (circuit.failures < 5 || (Date.now() - circuit.lastFailure > 10000))) {
         try {
-            const aiEngineUrl = process.env.AI_ENGINE_URL || 'http://127.0.0.1:8100';
             const response = await fetch(`${aiEngineUrl}/api/ai/score`, {
                 method: 'POST',
                 dispatcher: aiDispatcher,
@@ -1332,7 +1339,8 @@ export async function scoreCampaignBatch(
 }
 
 function notifyAiEngine(signal: RealtimeModelSignal, options?: RealtimeModelTrainingOptions): void {
-        const aiEngineUrl = process.env.AI_ENGINE_URL || 'http://127.0.0.1:8100';
+        const aiEngineUrl = getAiEngineUrl();
+        if (!aiEngineUrl) return;
         void fetch(`${aiEngineUrl}/api/ai/train`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json',

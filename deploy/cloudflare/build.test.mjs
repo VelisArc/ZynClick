@@ -13,7 +13,7 @@ test('production build contains the proxy, bundled sanitizer and shared styles',
     const dest = path.join(temp, 'deploy', 'cloudflare');
     mkdirSync(dest, { recursive: true });
     cpSync(path.join(root, 'legacy-frontend'), path.join(temp, 'legacy-frontend'), { recursive: true });
-    for (const name of ['build.mjs','prepare-html.mjs','prepare-policy.mjs','prepare-shared.mjs','prepare-workspace.mjs','api-proxy.mjs','_headers']) {
+    for (const name of ['build.mjs','prepare-html.mjs','prepare-policy.mjs','prepare-shared.mjs','prepare-workspace.mjs','prepare-content.mjs','api-proxy.mjs','_headers']) {
       cpSync(path.join(root, 'deploy', 'cloudflare', name), path.join(dest, name));
     }
     execFileSync(process.execPath, [path.join(dest, 'build.mjs')], {
@@ -39,6 +39,14 @@ test('production build contains the proxy, bundled sanitizer and shared styles',
     assert.match(read('publisher-dashboard.html'), /workspace-boot\.js\?v=[a-f0-9]{12}/);
     assert.match(read('_headers'), /\/publisher-dashboard\n  Cache-Control: no-store/);
     assert.doesNotMatch(read('index.html'), /class="workspace-pending"/);
+    const home = read('index.html');
+    assert.match(home, /experience\.css\?v=[a-f0-9]{12}/);
+    assert.match(home, /Operational policy instructions/);
+    const links = [...home.matchAll(/href="([\w-]+\.html)#(policy-section-[\w-]+)"/g)];
+    assert.ok(links.length > 10);
+    for (const [, page, id] of links) assert.ok(read(page).includes('id="' + id + '"'), page + '#' + id);
+    assert.match(read('workspace-boot.css'), /prefers-reduced-motion/);
+    assert.doesNotMatch(read('script.js').split('function workspaceNavigationGroups(role){')[1].split('const APP_SHELL_BREAKPOINT')[0], /Support|Workflows|Errors|Policies/);
   } finally {
     if (path.dirname(temp) === tmpdir() && path.basename(temp).startsWith('zynclick-build-test-')) {
       rmSync(temp, { recursive: true, force: true });

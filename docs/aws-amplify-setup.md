@@ -54,3 +54,21 @@ The browser talks to `/api/*` on the Amplify origin. The server forwards request
 - A 502 or 503 on `/health` or `/api/*` means the backend URL, TLS certificate or service is unavailable.
 - A CORS error means the backend's `FRONTEND_URL` needs to match the Amplify URL exactly.
 - Inspect logs with `docker compose --env-file deploy/amplify/.env -f deploy/amplify/docker-compose.backend.yml logs --tail=100 api caddy` from the repository root.
+
+## Production backend workflow
+
+The manually dispatched **Release production backend** workflow releases the
+selected main revision to the existing Amplify backend host. Configure the
+GitHub `production` environment with variables `PRODUCTION_SSH_HOST`,
+`PRODUCTION_SSH_USER`, and `PRODUCTION_REPO_DIR`. Set environment secrets
+`PRODUCTION_SSH_PRIVATE_KEY` and `PRODUCTION_SSH_KNOWN_HOSTS`. Pin the host key
+from a trusted, independently verified source. The key must permit noninteractive
+SSH to the deployment user.
+
+The host must already have the documented backend bootstrap, a clean main
+checkout, Docker Compose, flock, the private backend environment file, and a
+running API. Dispatch on main. The workflow checks the host revision and invokes
+the existing backup, schema-drift, readiness, and rollback procedure. If main
+moves before the host fetch, dispatch again. The workflow does not provision
+hosts, run schema migrations, or deploy Amplify Hosting. Release the optional
+AI profile separately when enabled, and verify the frontend and API after release.

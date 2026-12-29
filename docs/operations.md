@@ -198,3 +198,5 @@ The AI container runs as UID and GID 10001. Existing checkpoint volumes must
 be writable by that identity before upgrading. The release preflight checks
 this permission. The default image uses CPU PyTorch wheels. Override the
 `TORCH_INDEX_URL` build argument for a GPU-compatible image when required.
+
+Release backups are read back with PostgreSQL archive tools before deployment. The release also checks AI archive compression when enabled and writes SHA-256 sidecars. Copy the archives and their sidecars to durable off-host storage. Validate with `sha256sum -c FILE.sha256` from the backup directory. A readable archive does not replace a periodic restore drill on an isolated database.

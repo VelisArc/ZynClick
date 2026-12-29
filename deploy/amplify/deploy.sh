@@ -32,6 +32,7 @@ esac
 [ "$#" -le 1 ] || fail "Usage: sh deploy.sh [--with-ai]"
 command -v docker >/dev/null || fail 'Docker is required'
 command -v flock >/dev/null || fail 'flock is required'
+command -v sha256sum >/dev/null || fail 'sha256sum is required'
 [ -f "$env_file" ] || fail 'Private backend .env is missing'
 mkdir -p "$backup_dir"
 exec 9>"$backup_dir/deploy.lock"
@@ -108,7 +109,15 @@ compose exec -T postgres pg_dump -U zynclick -d zynclick -Fc > "$backup.partial"
     restore_tags
     fail 'Database backup failed; the partial backup was retained'
 }
+if ! compose exec -T postgres pg_restore --file=/dev/null < "$backup.partial"; then
+    restore_tags
+    fail 'Database backup could not be read; the partial backup was retained'
+fi
 mv "$backup.partial" "$backup"
+(cd "$backup_dir" && sha256sum "$(basename "$backup")" > "$(basename "$backup").sha256") || {
+    restore_tags
+    fail 'Database backup checksum failed'
+}
 if [ "$with_ai" = true ]; then
     weights_backup="$backup_dir/ai-weights-$stamp-$revision.tar.gz"
     if ! compose --profile ai run --rm --no-deps -T --entrypoint python ai -c \
@@ -116,7 +125,15 @@ if [ "$with_ai" = true ]; then
         restore_tags
         fail 'AI checkpoint backup failed; the partial backup was retained'
     fi
+    if ! gzip -t "$weights_backup.partial"; then
+        restore_tags
+        fail 'AI checkpoint archive could not be read'
+    fi
     mv "$weights_backup.partial" "$weights_backup"
+    (cd "$backup_dir" && sha256sum "$(basename "$weights_backup")" > "$(basename "$weights_backup").sha256") || {
+        restore_tags
+        fail 'AI checkpoint checksum failed'
+    }
 fi
 api_ready=false
 ai_attempted=false

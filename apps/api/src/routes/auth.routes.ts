@@ -3,7 +3,7 @@ import crypto from 'crypto';
 import { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { getFirebaseAuth, verifyFirebaseIdToken } from '../lib/firebase';
-import { signAccessToken } from '../lib/jwt';
+import { isValidSessionAuthTime, signAccessToken } from '../lib/jwt';
 import prisma from '../lib/prisma';
 import { redis } from '../lib/redis';
 import { authenticate } from '../middleware/auth';
@@ -1037,6 +1037,10 @@ export default async function authRoutes(fastify: FastifyInstance) {
                     typeof firebaseLoginSchema
                 >;
                 const decoded = await verifyFirebaseIdToken(id_token);
+                if (!isValidSessionAuthTime(decoded.auth_time)) {
+                    reply.status(401).send({ success: false, message: 'Please sign in again to continue.' });
+                    return;
+                }
                 const email = normalizeEmail(String(decoded.email || ''));
                 if (!email) {
                     reply.status(400).send({
@@ -1114,6 +1118,7 @@ export default async function authRoutes(fastify: FastifyInstance) {
                     id: user.id,
                     email: user.email,
                     role: user.role,
+                    auth_time: decoded.auth_time,
                     token_version: user.token_version ?? 0,
                 });
 
@@ -1346,6 +1351,7 @@ export default async function authRoutes(fastify: FastifyInstance) {
                 id: profile.id,
                 email: profile.email,
                 role: profile.role,
+                auth_time: request.user.auth_time,
                 token_version:
                     typeof request.user.token_version === 'number'
                         ? request.user.token_version
@@ -1482,6 +1488,7 @@ export default async function authRoutes(fastify: FastifyInstance) {
                     id: request.user.id,
                     email: request.user.email,
                     role: request.user.role,
+                    auth_time: request.user.auth_time,
                     token_version: result.token_version ?? 0,
                 });
 
@@ -1587,6 +1594,7 @@ export default async function authRoutes(fastify: FastifyInstance) {
                     id: request.user.id,
                     email: request.user.email,
                     role: request.user.role,
+                    auth_time: request.user.auth_time,
                     token_version: updated.token_version ?? 0,
                 });
 

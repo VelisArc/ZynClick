@@ -17,9 +17,9 @@ import { writeAuditLog } from '../services/audit.service';
 import { handleAccountDeletionPayoutUpdate } from '../services/account-deletion.service';
 import {
     buildRetentionUntil,
-    calculateUserBalanceIntegrity,
     withLedgerMetadata,
 } from '../services/payment-ledger.service';
+import { getBalanceSummary } from '../services/balance-audit.service';
 import {
     buildPendingDepositExpiryAt,
     expireStalePendingDepositOrders,
@@ -1958,7 +1958,7 @@ export default async function paymentRoutes(fastify: FastifyInstance) {
                     limit: 250,
                 });
                 const [integrity, lastTransaction, defaultMethod] = await Promise.all([
-                    calculateUserBalanceIntegrity(user.id),
+                    getBalanceSummary(user.id),
                     prisma.paymentTransaction.findFirst({
                         where: {
                             user_id: user.id,

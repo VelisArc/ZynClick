@@ -20,6 +20,7 @@ type FirebaseRuntime = {
 
 export type VerifiedFirebaseIdentity = {
     uid: string;
+    auth_time?: number;
     email?: string;
     name?: string;
     email_verified?: boolean;
@@ -184,6 +185,15 @@ function mapIdentityToolkitError(payload: unknown): string {
     return `Firebase token verification failed (${message.replace(/_/g, ' ')})`;
 }
 
+function decodeVerifiedFirebaseAuthTime(token: string): number | undefined {
+    try {
+        const payload = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8')) as { auth_time?: unknown };
+        return typeof payload.auth_time === 'number' && Number.isSafeInteger(payload.auth_time) ? payload.auth_time : undefined;
+    } catch {
+        return undefined;
+    }
+}
+
 async function verifyFirebaseIdTokenViaWebApi(idToken: string): Promise<VerifiedFirebaseIdentity> {
     const apiKey = getFirebaseWebApiKey();
     if (!apiKey) {
@@ -223,6 +233,8 @@ async function verifyFirebaseIdTokenViaWebApi(idToken: string): Promise<Verified
 
     return {
         uid,
+        // The token has already been accepted by Identity Toolkit above.
+        auth_time: decodeVerifiedFirebaseAuthTime(idToken),
         email: String(user.email || '').trim() || undefined,
         name: String(user.displayName || '').trim() || undefined,
         email_verified: Boolean(user.emailVerified),
@@ -310,6 +322,7 @@ export async function verifyFirebaseIdToken(idToken: string): Promise<VerifiedFi
         const decoded = await auth.verifyIdToken(token);
         return {
             uid: decoded.uid,
+            auth_time: decoded.auth_time,
             email: decoded.email,
             name: decoded.name,
             email_verified: decoded.email_verified,

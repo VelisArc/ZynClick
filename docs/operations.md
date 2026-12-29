@@ -1,5 +1,10 @@
 # API operations
 
+`SESSION_MAX_AGE_SECONDS` limits the absolute lifetime of a signed-in session.
+The default is 30 days, with accepted values from one hour through 90 days.
+Refreshing a session preserves its original sign-in time. Legacy tokens use
+their issue time when no sign-in time is present.
+
 ## Health and traffic
 
 Use `GET /health` for process liveness and `GET /ready` for traffic admission.

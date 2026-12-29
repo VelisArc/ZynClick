@@ -8,6 +8,7 @@ export interface JWTPayload {
     email: string;
     role: Role;
     token_version?: number;
+    auth_time?: number;
     exp?: number;
     iat?: number;
     iss?: string;

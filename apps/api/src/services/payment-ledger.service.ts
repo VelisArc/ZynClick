@@ -130,9 +130,12 @@ export function verifyLedgerMetadata(notes: unknown): 'legacy' | 'valid' | 'inva
     const record = toObject(notes);
     if (record.integrity_hash == null) return 'legacy';
     const bucket = record.balance_bucket;
-    const amount = Number(record.ledger_effect_amount);
-    if ((bucket !== 'WALLET' && bucket !== 'AD_CREDIT') || !Number.isFinite(amount) ||
-        typeof record.ledger_effect_applied !== 'boolean' || typeof record.ledger_event !== 'string') {
+    const amount = record.ledger_effect_amount;
+    if ((bucket !== 'WALLET' && bucket !== 'AD_CREDIT') || typeof amount !== 'number' || !Number.isFinite(amount) ||
+        typeof record.ledger_effect_applied !== 'boolean' || typeof record.ledger_event !== 'string' ||
+        (record.ledger_reference_type != null && typeof record.ledger_reference_type !== 'string') ||
+        (record.ledger_reference_id != null && typeof record.ledger_reference_id !== 'string') ||
+        (record.retention_until != null && typeof record.retention_until !== 'string')) {
         return 'invalid';
     }
     const expected = createIntegrityHash({

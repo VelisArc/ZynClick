@@ -1,34 +1,9 @@
+import { PaymentStatus, PaymentType } from '@prisma/client';
 import prisma from '../lib/prisma';
-import { getLedgerEffectForTransaction, withLedgerMetadata } from './payment-ledger.service';
+import { getLedgerEffectForTransaction, verifyLedgerMetadata } from './payment-ledger.service';
 
 const PAGE_SIZE = 500;
 const DEFAULT_LIMIT = 20000;
-
-function asNotes(value: unknown): Record<string, unknown> {
-    return value && typeof value === 'object' && !Array.isArray(value)
-        ? value as Record<string, unknown> : {};
-}
-
-export function verifyLedgerMetadata(notes: Record<string, unknown>): 'valid' | 'invalid' | 'legacy' {
-    if (notes.integrity_hash == null) return 'legacy';
-    if ((notes.balance_bucket !== 'WALLET' && notes.balance_bucket !== 'AD_CREDIT') ||
-        typeof notes.ledger_effect_applied !== 'boolean' ||
-        typeof notes.ledger_effect_amount !== 'number' ||
-        !Number.isFinite(notes.ledger_effect_amount) ||
-        typeof notes.ledger_event !== 'string') return 'invalid';
-    const retention = notes.retention_until == null ? null : new Date(String(notes.retention_until));
-    if (retention && !Number.isFinite(retention.getTime())) return 'invalid';
-    const expected = withLedgerMetadata({}, {
-        bucket: notes.balance_bucket,
-        effectAmount: notes.ledger_effect_amount,
-        applied: notes.ledger_effect_applied,
-        event: notes.ledger_event,
-        referenceType: typeof notes.ledger_reference_type === 'string' ? notes.ledger_reference_type : null,
-        referenceId: typeof notes.ledger_reference_id === 'string' ? notes.ledger_reference_id : null,
-        retentionUntil: retention,
-    });
-    return expected.integrity_hash === notes.integrity_hash ? 'valid' : 'invalid';
-}
 
 async function accountSnapshot(userId: string) {
     const [account, ledger] = await Promise.all([
@@ -83,7 +58,7 @@ export async function auditAccountBalance(userId: string, maxEntries = DEFAULT_L
             if (!Number.isSafeInteger(walletCents) || !Number.isSafeInteger(creditCents)) {
                 throw new Error('Ledger total exceeds safe integer range');
             }
-            const verification = verifyLedgerMetadata(asNotes(row.notes));
+            const verification = verifyLedgerMetadata(row.notes);
             if (verification === 'invalid') invalidHashes++;
             if (verification === 'legacy') legacyEntries++;
         }
@@ -104,11 +79,42 @@ export async function auditAccountBalance(userId: string, maxEntries = DEFAULT_L
     return {
         user_id: userId, status, scanned, total_entries: before.entries,
         invalid_hashes: invalidHashes, legacy_entries: legacyEntries,
+        actual_balances: {
+            wallet: Math.round(Number((after || before).wallet_balance || 0) * 100) / 100,
+            ad_credit: Math.round(Number((after || before).ad_credit_balance || 0) * 100) / 100,
+        },
         // Partial or unstable totals are not suitable for reconciliation.
         balances: stable ? {
             wallet: { actual: walletActual / 100, expected: walletCents / 100, delta: walletDelta / 100 },
             ad_credit: { actual: creditActual / 100, expected: creditCents / 100, delta: creditDelta / 100 },
         } : null,
+    };
+}
+
+/** Bounded publisher-facing summary. Unstable or partial scans never report a match. */
+export async function getBalanceSummary(userId: string) {
+    const [audit, pendingDeposits, expiredDeposits, pendingWithdrawals] = await Promise.all([
+        auditAccountBalance(userId, 5000),
+        prisma.paymentTransaction.count({ where: { user_id: userId, type: PaymentType.DEPOSIT, status: PaymentStatus.PENDING } }),
+        prisma.paymentTransaction.count({ where: { user_id: userId, type: PaymentType.DEPOSIT, status: PaymentStatus.EXPIRED } }),
+        prisma.paymentTransaction.count({ where: { user_id: userId, type: PaymentType.WITHDRAWAL, status: PaymentStatus.PENDING } }),
+    ]);
+    if (!audit) throw new Error('Account not found');
+    const bucket = (name: 'wallet' | 'ad_credit') => {
+        const balance = audit.balances?.[name];
+        return {
+            actual: audit.actual_balances[name],
+            expected: balance?.expected ?? null,
+            delta: balance?.delta ?? null,
+            matches: Boolean(balance && balance.delta === 0),
+        };
+    };
+    return {
+        wallet: bucket('wallet'), ad_credit: bucket('ad_credit'),
+        pending_deposits: pendingDeposits, expired_deposits: expiredDeposits,
+        pending_withdrawals: pendingWithdrawals, ledger_entries: audit.total_entries,
+        invalid_integrity_hashes: audit.invalid_hashes, status: audit.status,
+        requires_manual_review: audit.status !== 'matched',
     };
 }
 

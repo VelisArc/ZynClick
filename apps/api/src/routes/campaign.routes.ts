@@ -7,7 +7,7 @@ import {
     CREATIVE_MODE_IMAGE_WITH_LINK,
     CREATIVE_MODES,
 } from '../constants/campaign';
-import { requireAdvertiser } from '../middleware/auth';
+import { requireAdminOrAdvertiser } from '../middleware/auth';
 import { JWTPayload } from '../middleware/auth';
 import { validateBody, validateParams, validateQuery } from '../middleware/validate';
 import {
@@ -312,7 +312,7 @@ const campaignVariantCountSchema = z.object({
 export default async function campaignRoutes(fastify: FastifyInstance) {
     fastify.post(
         '/api/campaigns',
-        { preHandler: [requireAdvertiser, validateBody(createCampaignSchema)] },
+        { preHandler: [requireAdminOrAdvertiser, validateBody(createCampaignSchema)] },
         async (request, reply) => {
             try {
                 const user = request.user as JWTPayload;
@@ -369,7 +369,7 @@ export default async function campaignRoutes(fastify: FastifyInstance) {
 
     fastify.get(
         '/api/campaigns',
-        { preHandler: [requireAdvertiser, validateQuery(paginationQuerySchema)] },
+        { preHandler: [requireAdminOrAdvertiser, validateQuery(paginationQuerySchema)] },
         async (request, reply) => {
             try {
                 const user = request.user as JWTPayload;
@@ -386,7 +386,7 @@ export default async function campaignRoutes(fastify: FastifyInstance) {
 
     fastify.get(
         '/api/campaigns/reports',
-        { preHandler: [requireAdvertiser, validateQuery(daysQuerySchema)] },
+        { preHandler: [requireAdminOrAdvertiser, validateQuery(daysQuerySchema)] },
         async (request, reply) => {
             try {
                 const user = request.user as JWTPayload;
@@ -402,7 +402,7 @@ export default async function campaignRoutes(fastify: FastifyInstance) {
 
     fastify.get(
         '/api/campaigns/:id/pacing',
-        { preHandler: [requireAdvertiser, validateParams(idParamSchema)] },
+        { preHandler: [requireAdminOrAdvertiser, validateParams(idParamSchema)] },
         async (request, reply) => {
             const user = request.user as JWTPayload;
             const { id } = request.params as z.infer<typeof idParamSchema>;
@@ -416,7 +416,7 @@ export default async function campaignRoutes(fastify: FastifyInstance) {
 
     fastify.get(
         '/api/campaigns/:id',
-        { preHandler: [requireAdvertiser, validateParams(idParamSchema)] },
+        { preHandler: [requireAdminOrAdvertiser, validateParams(idParamSchema)] },
         async (request, reply) => {
             try {
                 const user = request.user as JWTPayload;
@@ -435,7 +435,7 @@ export default async function campaignRoutes(fastify: FastifyInstance) {
         '/api/campaigns/:id',
         {
             preHandler: [
-                requireAdvertiser,
+                requireAdminOrAdvertiser,
                 validateParams(idParamSchema),
                 validateBody(updateCampaignSchema),
             ],
@@ -465,7 +465,7 @@ export default async function campaignRoutes(fastify: FastifyInstance) {
         '/api/campaigns/:id/creative-variants/preview',
         {
             preHandler: [
-                requireAdvertiser,
+                requireAdminOrAdvertiser,
                 validateParams(idParamSchema),
                 validateBody(campaignVariantCountSchema),
             ],
@@ -489,7 +489,7 @@ export default async function campaignRoutes(fastify: FastifyInstance) {
         '/api/campaigns/:id/creative-variants/launch',
         {
             preHandler: [
-                requireAdvertiser,
+                requireAdminOrAdvertiser,
                 validateParams(idParamSchema),
                 validateBody(campaignVariantCountSchema),
             ],
@@ -529,7 +529,7 @@ export default async function campaignRoutes(fastify: FastifyInstance) {
     fastify.patch(
         '/api/campaigns/:id/settle',
         {
-            preHandler: [requireAdvertiser, validateParams(idParamSchema)],
+            preHandler: [requireAdminOrAdvertiser, validateParams(idParamSchema)],
         },
         async (request, reply) => {
             try {
@@ -546,7 +546,7 @@ export default async function campaignRoutes(fastify: FastifyInstance) {
 
     fastify.delete(
         '/api/campaigns/:id',
-        { preHandler: [requireAdvertiser, validateParams(idParamSchema)] },
+        { preHandler: [requireAdminOrAdvertiser, validateParams(idParamSchema)] },
         async (_request, reply) => {
             reply.status(405).send({
                 success: false,

@@ -262,3 +262,5 @@ tuned in the same private environment file.
 ## Publisher compliance review
 
 Scheduled and manual scans preserve existing bans and rejections, with new unsafe content escalating a rejection to a ban. Administrators must explicitly review those states. Scan results use the website revision timestamp to reject concurrent changes.
+
+Scheduled publisher scans use renewable Redis leases across API replicas. If Redis is unavailable, scans continue with database revision protection. A result with `coordinated: false` indicates degraded coordination, and `skipped: true` indicates another replica owns the scan.

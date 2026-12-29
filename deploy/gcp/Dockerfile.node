@@ -13,6 +13,7 @@ RUN npm ci
 
 COPY packages/types packages/types
 COPY apps/api apps/api
+COPY deploy/d1/generate-client-schema.mjs deploy/d1/generate-client-schema.mjs
 
 RUN npm run build -w packages/types && npm run build -w apps/api
 

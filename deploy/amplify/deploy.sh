@@ -44,7 +44,7 @@ rollback_tag="zynclick-amplify-api:rollback-$stamp"
 docker tag "$old_image" "$rollback_tag"
 compose build api
 # Refuse schema drift. Apply reviewed migrations separately before retrying.
-if ! compose run --rm --no-deps --entrypoint ./node_modules/.bin/prisma init migrate diff \
+if ! compose run --rm --no-deps --entrypoint ./node_modules/.bin/prisma api migrate diff \
     --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --exit-code; then
     docker tag "$old_image" zynclick-amplify-api:local
     fail 'Schema differs or could not be checked; review migrations before rollout'

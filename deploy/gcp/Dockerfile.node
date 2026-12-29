@@ -13,7 +13,7 @@ RUN npm ci
 
 COPY packages/types packages/types
 COPY apps/api apps/api
-COPY deploy/d1/generate-client-schema.mjs deploy/d1/generate-client-schema.mjs
+COPY deploy/d1 deploy/d1
 
 RUN npm run build -w packages/types && npm run build -w apps/api
 
@@ -23,8 +23,10 @@ RUN apk add --no-cache openssl
 
 WORKDIR /app
 
-COPY --from=builder /app/apps/api/dist ./dist
-COPY --from=builder /app/apps/api/prisma ./prisma
+COPY --from=builder /app/apps/api/dist ./apps/api/dist
+COPY --from=builder /app/apps/api/prisma ./apps/api/prisma
+COPY --from=builder /app/apps/api/generated ./apps/api/generated
+COPY --from=builder /app/deploy/d1 ./deploy/d1
 COPY --from=builder /app/apps/api/proto ./proto
 COPY --from=builder /app/apps/api/package.json ./package.json
 COPY --from=builder /app/apps/api/scripts ./scripts
@@ -32,10 +34,8 @@ COPY deploy/migrate-uploads-to-s3.cjs ./scripts/migrate-uploads-to-s3.cjs
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/packages/types ./packages/types
 
-RUN npx prisma generate
-
 RUN mkdir -p uploads
 
 EXPOSE 3000
 
-CMD ["node", "dist/server.js"]
+CMD ["sh", "-c", "node deploy/d1/migrate.mjs && node apps/api/dist/server.js"]

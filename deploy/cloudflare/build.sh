@@ -20,6 +20,9 @@ cp "$FRONTEND_ROOT"/*.html "$OUT/" 2>/dev/null || true
 cp "$FRONTEND_ROOT"/*.css "$OUT/" 2>/dev/null || true
 cp "$FRONTEND_ROOT"/script.js "$OUT/" 2>/dev/null || true
 cp "$FRONTEND_ROOT"/app-shell-boot.js "$OUT/" 2>/dev/null || true
+cp "$FRONTEND_ROOT"/workspace-boot.js "$OUT/"
+cp "$FRONTEND_ROOT"/campaign-forecast.js "$OUT/"
+cp "$FRONTEND_ROOT"/campaign-portfolio.js "$OUT/"
 cp "$FRONTEND_ROOT"/sw.js "$OUT/" 2>/dev/null || true
 cp "$FRONTEND_ROOT"/site.webmanifest "$OUT/" 2>/dev/null || true
 cp "$FRONTEND_ROOT"/robots.txt "$OUT/" 2>/dev/null || true

@@ -2,14 +2,22 @@
 // an isolated SQLite snapshot, then replay its writes in one revision-guarded
 // D1 batch. Changes to tables read by the callback abort the batch.
 const { DatabaseSync } = require('node:sqlite');
-const { readFileSync } = require('node:fs');
+const { readFileSync, readdirSync } = require('node:fs');
 const path = require('node:path');
 const { PrismaD1 } = require('@prisma/adapter-d1');
 const { PrismaClient, Prisma: D1Prisma } = require('../../apps/api/generated/d1');
 const { Prisma: PgPrisma } = require('@prisma/client');
 
 const initial = readFileSync(path.join(__dirname, 'migrations/0001_initial.sql'), 'utf8');
-const tables = [...initial.matchAll(/CREATE TABLE "(\w+)"/g)].map(m => m[1]);
+// Apply additive schema DDL to the local snapshot. Remote data migrations and
+// revision triggers must never be replayed while hydrating a snapshot.
+const migrationDir = path.join(__dirname, 'migrations');
+const extraSchema = readdirSync(migrationDir).filter(name => /^\d+_.*\.sql$/.test(name) && !/^000[12]_/.test(name))
+  .sort().flatMap(name => readFileSync(path.join(migrationDir, name), 'utf8')
+    .replace(/^--[^\n]*\n/gm, '').split(/\n\s*\n/).map(s => s.trim())
+    .filter(s => /^(?:ALTER TABLE|CREATE (?:TABLE|(?:UNIQUE )?INDEX))\b/i.test(s))).join('\n');
+const initialTables = [...initial.matchAll(/CREATE TABLE "(\w+)"/g)].map(m => m[1]);
+const tables = [...new Set([...initialTables, ...[...extraSchema.matchAll(/CREATE TABLE "(\w+)"/gi)].map(m => m[1])])];
 const MAX_ROWS = 5000;
 const MAX_WRITES = 90;
 const quote = s => '"' + s.replaceAll('"', '""') + '"';
@@ -102,6 +110,7 @@ async function snapshot(batch) {
   const db = new DatabaseSync(':memory:');
   try {
     db.exec(initial);
+    db.exec(extraSchema);
     db.exec('PRAGMA foreign_keys = OFF');
     const loaded = new Set();
     const versions = new Map();
@@ -224,4 +233,4 @@ function createD1Client(config, overrides = {}) {
   });
 }
 
-module.exports = { createD1Client, createTransport, tables };
+module.exports = { createD1Client, createTransport, tables, initialTables };

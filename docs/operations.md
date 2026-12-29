@@ -125,17 +125,17 @@ Readiness probes the database and Redis, coalesces concurrent checks, and return
 Set `REQUIRE_REDIS_FOR_READINESS=true` where shared rate limits and caching are required.
 The Amplify backend Compose configuration enables it.
 
-Set `READINESS_TIMEOUT_MS` (250â€“10000, default 1500) and
-`READINESS_CACHE_MS` (250â€“30000, default 2000) to suit the database latency.
+Set `READINESS_TIMEOUT_MS` (250–10000, default 1500) and
+`READINESS_CACHE_MS` (250–30000, default 2000) to suit the database latency.
 The response includes the last maintenance outcome and omits customer data.
 
 ## Lifecycle maintenance
 
 Deposit expiration, campaign settlement and upload cleanup run on startup,
 on a periodic timer. The interval is
-controlled by `PLATFORM_MAINTENANCE_MIN_INTERVAL_MS` (10000â€“3600000,
+controlled by `PLATFORM_MAINTENANCE_MIN_INTERVAL_MS` (10000–3600000,
 default 60000). Independent jobs finish even if another job fails. Inspect
-each `maintenance` jobï¿½s `last_outcome` and API logs for errors.
+each `maintenance` job's `last_outcome` and API logs for errors.
 Upload cleanup uses `UPLOAD_CLEANUP_INTERVAL_MS` (default 900000).
 Maintenance is coordinated within each process. Database updates must remain
 idempotent across replicas. Review storage retention settings before deployment.
@@ -199,6 +199,8 @@ IN_REVIEW tickets. Configure `SUPPORT_TARGET_LOW_MINUTES`,
 require an administrator session. Triage cursors expire after 24 hours.
 
 The optional Amplify Compose AI service runs privately under the `ai` profile. Set a shared `AI_INTERNAL_API_KEY` and `AI_ENGINE_URL=http://ai:8100` in the private backend environment, then run Compose with `--profile ai`. The engine requires authenticated access and checks Redis and the API before becoming ready. Keep the AI port private. The default deployment leaves the AI profile disabled. The release script rebuilds and health-checks an already running AI service, backs up its checkpoint when present, and restores both previous images if rollout fails. Start the optional service explicitly for its first deployment.
+
+The optional Amplify Compose AI service runs privately under the `ai` profile. Set a shared `AI_INTERNAL_API_KEY` and `AI_ENGINE_URL=http://ai:8100` in the private backend environment, then run Compose with `--profile ai`. The engine requires authenticated access and checks Redis and the API before becoming ready. Keep the AI port private. The default deployment leaves the AI profile disabled. When releasing AI changes, rebuild and restart the AI service explicitly after the API rollout and check its health.
 
 The optional AI service stores DeepFM checkpoints in the `ai_weights` volume. Back up this volume with the database and use one writer per checkpoint path. For other deployments set `AI_WEIGHTS_PATH` to a writable persistent file.
 
@@ -292,3 +294,80 @@ tuned in the same private environment file.
 Scheduled and manual scans preserve existing bans and rejections, with new unsafe content escalating a rejection to a ban. Administrators must explicitly review those states. Scan results use the website revision timestamp to reject concurrent changes.
 
 Scheduled publisher scans use renewable Redis leases across API replicas. If Redis is unavailable, scans continue with database revision protection. A result with `coordinated: false` indicates degraded coordination, and `skipped: true` indicates another replica owns the scan.
+
+# Campaign forecasting API
+
+Advertisers can pause or resume up to 25 campaigns from the campaign list.
+`POST /api/campaigns/bulk-status` accepts unique `ids` and a `status` of
+`PAUSED` or `ACTIVE`. Each campaign is processed independently and the response
+includes per-campaign results. Only active campaigns can be paused and only paused
+campaigns can be resumed. Refresh and retry failed items after reviewing their messages.
+
+The campaign portfolio export is available in the advertiser Reports workspace.
+The underlying `GET /api/analytics/portfolio` endpoint accepts `days`, `limit`,
+`after`, `as_of` and `format` (`json` or `csv`). For cursor pagination, reuse
+the first response's `period.end` as `as_of` on subsequent requests to keep
+the event window fixed. Campaign metadata reflects the time of each request.
+
+Advertisers can request a non-mutating estimate using `POST /api/campaigns/forecast` with
+`budget`, `bid`, `billingModel` (`CPM` or `CPC`), `ctrPercent` (0–100), `days`
+(1–365), and optionally `dailyImpressionCap`. Monetary inputs use the account's
+currency. The response reports estimated impressions, clicks, spend, remaining budget
+and the limiting factor. Estimates assume continuous delivery at the supplied bid and CTR;
+they do not account for inventory availability or auction competition. A zero-CTR CPC
+forecast without a cap returns null delivery and spend estimates.
+# Report diagnostics
+
+Advertiser and publisher report responses include `diagnostics` alongside the existing
+summary and daily rows. Diagnostics compare two equal windows of up to 14 completed
+UTC days, excluding the current partial day. At least four consecutive completed
+days are required. The response returns `insufficient_data` when comparison is
+unavailable. The diagnostics cover the selected reporting range before browser filters.
+
+Traffic and reported value changes require a 20% relative change and a baseline
+of at least 100 impressions or INR 1 respectively. CTR comparisons require at
+least 100 impressions in each window and non-overlapping 95% Wilson intervals.
+The indicators are descriptive and do not establish causation. Advertiser value
+represents billed spend and publisher value represents publisher revenue.
+Report access remains restricted to the authenticated account.
+# Distributed maintenance leases
+
+Platform maintenance uses renewable Redis leases when `REDIS_URL` is set.
+Set `MAINTENANCE_DISTRIBUTED_LEASES=true` to require coordination explicitly,
+or `false` for process-local scheduling. Set `MAINTENANCE_LEASE_NAMESPACE` to
+separate environments sharing Redis. All replicas of one environment must use
+the same namespace and Redis instance.
+
+When coordination is enabled and Redis is unavailable, jobs fail and retry on
+their next scheduled interval. They do not fall back to local execution. The
+maintenance diagnostics include the coordination mode, lease contention skips,
+and failure counts. Leases are advisory and renewed while work runs. Jobs must
+remain idempotent because a process pause or network failure can outlast a lease.
+# PostgreSQL support and delivery schema update
+
+For databases still on the preceding schema revision, back up and validate the
+backup before applying `deploy/postgres/0003_support_and_delivery.sql`.
+Run the SQL once against the intended PostgreSQL database using your normal
+database administration process. Review the existing schema first if either
+the column or table already exists. The migration runs in one transaction.
+Afterward, run the release script's Prisma schema diff check and deploy only
+when it reports no drift. D1 deployments use their separate numbered migrations.
+
+# Campaign conversion attribution reports
+
+Advertisers can enable or disable tracking from Delivery insights and inspect
+recent conversions. The authenticated `GET /api/campaigns/:id/attribution-report`
+endpoint accepts `days` from 1 to 90 and returns daily totals for completed UTC
+days. Spend combines billed impressions and clicks in the same event-time
+window. Conversion value is stored in INR minor units. ROAS and cost per
+conversion are null when their respective denominators are zero.
+
+Conversions are counted on receipt, so a conversion may appear in a different
+window from its originating click. These ratios describe activity in the
+window and do not represent click-cohort performance. Tracking must be enabled
+before the originating click. Use the paginated conversions endpoint to inspect
+individual records.
+
+## Readiness and schema capabilities
+
+`/ready` checks database connectivity and the conversion webhook and support article history triggers. Its `schema` field is `current`, `missing` or `unknown`. Missing triggers or a failed schema probe make the instance unready. Apply the corresponding migrations before rolling out the API. A healthy `/health` response alone does not establish readiness.

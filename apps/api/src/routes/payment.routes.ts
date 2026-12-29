@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { PaymentMethodType, PaymentStatus, PaymentType, Prisma } from '@prisma/client';
+import { PaymentMethodType, PaymentStatus, PaymentType } from '@prisma/client';
 import { FastifyInstance, FastifyRequest } from 'fastify';
 import Razorpay from 'razorpay';
 import { z } from 'zod';
@@ -11,9 +11,10 @@ import {
     calculateWithdrawalBreakdown,
 } from '../constants/monetization';
 import prisma from '../lib/prisma';
-import { JWTPayload, requirePublisher } from '../middleware/auth';
+import { JWTPayload, requireAdmin, requirePublisher } from '../middleware/auth';
 import { validateBody, validateParams, validateQuery } from '../middleware/validate';
 import { writeAuditLog } from '../services/audit.service';
+import { isDefinitiveOrderRejection, validateProviderOrder } from '../services/payment-order-safety';
 import { handleAccountDeletionPayoutUpdate } from '../services/account-deletion.service';
 import { applyCashfreePayout, cashfreeState, isCashfreePayoutConfigured, submitCashfreePayout } from '../services/cashfree-payout.service';
 import {
@@ -63,6 +64,8 @@ type RazorpayOrderResult = {
     receipt?: string;
 };
 
+class RazorpayOrderRejected extends Error {}
+
 async function createRazorpayOrderViaHttp(
     payload: RazorpayOrderPayload
 ): Promise<RazorpayOrderResult> {
@@ -73,6 +76,7 @@ async function createRazorpayOrderViaHttp(
     const auth = Buffer.from(`${RAZORPAY_KEY_ID}:${RAZORPAY_KEY_SECRET}`).toString('base64');
     const response = await fetch('https://api.razorpay.com/v1/orders', {
         method: 'POST',
+        signal: AbortSignal.timeout(15000),
         headers: {
             Authorization: `Basic ${auth}`,
             'Content-Type': 'application/json',
@@ -92,49 +96,13 @@ async function createRazorpayOrderViaHttp(
                   : typeof parsed?.message === 'string'
                     ? parsed.message
                     : 'Razorpay order creation failed';
+        if (isDefinitiveOrderRejection(response.status)) {
+            throw new RazorpayOrderRejected(providerMessage);
+        }
         throw new Error(providerMessage);
     }
 
-    return {
-        id: String(parsed.id || ''),
-        amount: Number(parsed.amount || payload.amount),
-        currency: String(parsed.currency || payload.currency),
-        receipt: String(parsed.receipt || payload.receipt),
-    };
-}
-
-async function createRazorpayOrderWithFallback(
-    payload: RazorpayOrderPayload
-): Promise<RazorpayOrderResult> {
-    if (!razorpay) {
-        return createRazorpayOrderViaHttp(payload);
-    }
-
-    try {
-        const order = await razorpay.orders.create(payload);
-        return {
-            id: String(order.id),
-            amount: Number(order.amount),
-            currency: String(order.currency),
-            receipt: String(order.receipt || payload.receipt),
-        };
-    } catch (sdkError) {
-        try {
-            return await createRazorpayOrderViaHttp(payload);
-        } catch (httpError) {
-            if (httpError instanceof Error) {
-                throw httpError;
-            }
-
-            if (sdkError instanceof Error) {
-                throw sdkError;
-            }
-
-            throw new Error('Failed to create payment order', {
-                cause: httpError,
-            });
-        }
-    }
+    return validateProviderOrder(parsed, payload);
 }
 
 const createOrderSchema = z.object({
@@ -389,10 +357,6 @@ function normalizePhoneForCashfree(rawPhone: string): { countryCode: string; pho
 
 function toObject(value: unknown): Record<string, unknown> {
     return value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
-}
-
-function toJsonValue(value: unknown): Prisma.InputJsonValue {
-    return JSON.parse(JSON.stringify(value ?? null)) as Prisma.InputJsonValue;
 }
 
 function toDate(value: unknown): Date | null {
@@ -711,11 +675,12 @@ type ReconcileSummary = {
     expired: number;
     pending: number;
     errors: number;
+    recovered_orders: number;
 };
 
 function parseRazorpayOrderPayments(
     payload: unknown
-): Array<{ id: string | null; status: string; amountMinor: number | null }> {
+): Array<{ id: string | null; status: string; amountMinor: number | null; currency: string | null }> {
     const root = toObject(payload);
     const items = Array.isArray(root.items) ? root.items : [];
 
@@ -729,8 +694,68 @@ function parseRazorpayOrderPayments(
             typeof entity.amount === 'number' && Number.isFinite(entity.amount)
                 ? entity.amount
                 : null;
-        return { id, status, amountMinor };
+        return { id, status, amountMinor, currency: typeof entity.currency === 'string' ? entity.currency : null };
     });
+}
+
+/** Recover orders whose creation response or subsequent database link was lost. */
+async function recoverUnlinkedRazorpayOrders(userId: string) {
+    if (!RAZORPAY_KEY_ID || !RAZORPAY_KEY_SECRET) return { recovered: 0, errors: 0, ids: [] as string[] };
+    const candidates = await prisma.paymentTransaction.findMany({
+        where: { user_id: userId, type: PaymentType.DEPOSIT, provider: 'razorpay',
+            provider_order_id: null, status: { in: [PaymentStatus.PENDING, PaymentStatus.EXPIRED] },
+            created_at: { gte: new Date(Date.now() - 7 * 86400000) } },
+        orderBy: [{ updated_at: 'asc' }, { id: 'asc' }], take: 10,
+        select: { id: true, amount: true, currency: true, notes: true },
+    });
+    let recovered = 0;
+    let errors = 0;
+    const ids: string[] = [];
+    const auth = Buffer.from(`${RAZORPAY_KEY_ID}:${RAZORPAY_KEY_SECRET}`).toString('base64');
+    for (const candidate of candidates) {
+        const notes = toObject(candidate.notes);
+        const receipt = typeof notes.receipt === 'string' ? notes.receipt : '';
+        if (!/^vls_[a-f0-9]{24}$/.test(receipt)) {
+            await prisma.paymentTransaction.updateMany({ where: { id: candidate.id, provider_order_id: null },
+                data: { updated_at: new Date() } });
+            continue;
+        }
+        try {
+            const url = new URL('https://api.razorpay.com/v1/orders');
+            url.searchParams.set('receipt', receipt);
+            url.searchParams.set('count', '100');
+            const response = await fetch(url, { headers: { Authorization: `Basic ${auth}` }, signal: AbortSignal.timeout(8000) });
+            if (!response.ok) throw new Error('Provider order lookup failed');
+            const payload = toObject(await response.json());
+            const matches = (Array.isArray(payload.items) ? payload.items : [])
+                .map(toObject).filter(order => order.receipt === receipt);
+            if (!matches.length) {
+                await prisma.paymentTransaction.updateMany({ where: { id: candidate.id, provider_order_id: null },
+                    data: { updated_at: new Date() } });
+                continue;
+            }
+            if (matches.length !== 1) throw new Error('Ambiguous provider receipt');
+            const order = validateProviderOrder(matches[0], {
+                amount: Math.round(candidate.amount * 100), currency: candidate.currency, receipt,
+            });
+            const linked = await prisma.paymentTransaction.updateMany({
+                where: { id: candidate.id, user_id: userId, provider_order_id: null,
+                    status: { in: [PaymentStatus.PENDING, PaymentStatus.EXPIRED] } },
+                data: { provider_order_id: order.id, notes: withLedgerMetadata(notes, {
+                    bucket: 'WALLET', effectAmount: candidate.amount, applied: false,
+                    event: 'deposit_order_recovered', referenceType: 'razorpay_order', referenceId: order.id,
+                    retentionUntil: resolveRetentionUntilFromNotes(notes, buildRetentionUntil({ minimumDays: 365 })),
+                }) },
+            });
+            recovered += linked.count;
+            if (linked.count) ids.push(candidate.id);
+        } catch {
+            errors++;
+            await prisma.paymentTransaction.updateMany({ where: { id: candidate.id, provider_order_id: null },
+                data: { updated_at: new Date() } });
+        }
+    }
+    return { recovered, errors, ids };
 }
 
 async function reconcilePendingRazorpayDeposits(userId: string): Promise<ReconcileSummary> {
@@ -742,11 +767,12 @@ async function reconcilePendingRazorpayDeposits(userId: string): Promise<Reconci
         userId,
         limit: 250,
     });
+    const recovery = await recoverUnlinkedRazorpayOrders(userId);
     const pendingTransactions = await prisma.paymentTransaction.findMany({
         where: {
             user_id: userId,
             type: PaymentType.DEPOSIT,
-            status: PaymentStatus.PENDING,
+            OR: [{ status: PaymentStatus.PENDING }, { status: PaymentStatus.EXPIRED, id: { in: recovery.ids } }],
             provider: 'razorpay',
             provider_order_id: { not: null },
         },
@@ -755,6 +781,8 @@ async function reconcilePendingRazorpayDeposits(userId: string): Promise<Reconci
         select: {
             id: true,
             provider_order_id: true,
+            amount: true,
+            currency: true,
         },
     });
 
@@ -765,7 +793,8 @@ async function reconcilePendingRazorpayDeposits(userId: string): Promise<Reconci
         failed_marked: 0,
         expired: Number(expirySummary.expired || 0),
         pending: 0,
-        errors: 0,
+        errors: recovery.errors,
+        recovered_orders: recovery.recovered,
     };
 
     for (const tx of pendingTransactions) {
@@ -787,6 +816,11 @@ async function reconcilePendingRazorpayDeposits(userId: string): Promise<Reconci
 
             const captured = payments.find((payment) => payment.status === 'captured');
             if (captured) {
+                if (!captured.id || captured.amountMinor !== Math.round(tx.amount * 100) ||
+                    captured.currency !== tx.currency) {
+                    summary.errors += 1;
+                    continue;
+                }
                 const result = await settleDepositFromProviderEvent({
                     orderId,
                     paymentId: captured.id,
@@ -845,6 +879,19 @@ async function reconcilePendingRazorpayDeposits(userId: string): Promise<Reconci
 }
 
 export default async function paymentRoutes(fastify: FastifyInstance) {
+    fastify.post('/api/admin/payments/reconcile/:id', {
+        preHandler: [requireAdmin, validateParams(z.object({ id: z.string().min(1).max(128) }))],
+    }, async (request, reply) => {
+        const { id } = request.params as { id: string };
+        const actor = request.user as JWTPayload;
+        if (!razorpay || !isRazorpayConfigured()) {
+            return reply.code(503).send({ success: false, message: 'Razorpay is not configured.' });
+        }
+        await writeAuditLog({ actor, action: 'payments.admin_reconcile_requested', entityType: 'user',
+            entityId: id, ip: getClientIP(request), userAgent: request.headers['user-agent'] }, { required: true });
+        const summary = await reconcilePendingRazorpayDeposits(id);
+        return reply.send(apiResponse(summary, 'Payment reconciliation completed'));
+    });
     fastify.post(
         '/api/payments/webhook',
         {
@@ -1117,6 +1164,7 @@ export default async function paymentRoutes(fastify: FastifyInstance) {
                         userAgent: request.headers['user-agent'],
                         metadata: {
                             transfer_id: transferId,
+                            provider_event: providerEvent,
                             status: result.transaction.status,
                             refunded: result.refunded,
                             refunded_amount: result.refunded ? result.requestedAmount : 0,
@@ -1847,21 +1895,17 @@ export default async function paymentRoutes(fastify: FastifyInstance) {
             }
 
             const amountInMinorUnit = Math.round(amount * 100);
-            const receipt = `vls_${Date.now()}_${user.id.slice(-8)}`;
+            const receipt = `vls_${crypto.randomBytes(12).toString('hex')}`;
 
             try {
                 await expireStalePendingDepositOrders({
                     userId: user.id,
                     limit: 250,
                 });
-                const order = await createRazorpayOrderWithFallback({
-                    amount: amountInMinorUnit,
-                    currency,
-                    receipt,
-                });
                 const expiresAt = buildPendingDepositExpiryAt();
-
-                const transaction = await prisma.paymentTransaction.create({
+                // Record the receipt before contacting the provider so an ambiguous
+                // network or database failure leaves a trace for reconciliation.
+                const intent = await prisma.paymentTransaction.create({
                     data: {
                         user_id: user.id,
                         type: PaymentType.DEPOSIT,
@@ -1869,11 +1913,10 @@ export default async function paymentRoutes(fastify: FastifyInstance) {
                         amount,
                         currency,
                         provider: 'razorpay',
-                        provider_order_id: order.id,
                         expires_at: expiresAt,
                         notes: withLedgerMetadata(
                             {
-                                receipt: order.receipt,
+                                receipt,
                                 order_expires_at: expiresAt.toISOString(),
                                 payment_window_minutes: getPaymentOrderExpiryMinutes(),
                             },
@@ -1881,9 +1924,9 @@ export default async function paymentRoutes(fastify: FastifyInstance) {
                                 bucket: 'WALLET',
                                 effectAmount: amount,
                                 applied: false,
-                                event: 'deposit_order_created',
-                                referenceType: 'razorpay_order',
-                                referenceId: order.id,
+                                event: 'deposit_order_requested',
+                                referenceType: 'razorpay_receipt',
+                                referenceId: receipt,
                                 retentionUntil: buildRetentionUntil({
                                     minimumDays: 365,
                                 }),
@@ -1891,6 +1934,38 @@ export default async function paymentRoutes(fastify: FastifyInstance) {
                         ),
                     },
                 });
+
+                let order: RazorpayOrderResult;
+                try {
+                    order = await createRazorpayOrderViaHttp({ amount: amountInMinorUnit, currency, receipt });
+                } catch (error) {
+                    if (error instanceof RazorpayOrderRejected) {
+                        await prisma.paymentTransaction.update({ where: { id: intent.id }, data: { status: PaymentStatus.FAILED } });
+                        throw error;
+                    }
+                    request.log.error({ err: error, transactionId: intent.id, receipt }, 'Payment order outcome unknown');
+                    return reply.code(503).send({ success: false,
+                        message: 'Payment order outcome is pending. Check payment history before retrying.',
+                        transaction_id: intent.id });
+                }
+                let transaction: { id: string };
+                try {
+                    transaction = await prisma.paymentTransaction.update({
+                        where: { id: intent.id },
+                        data: { provider_order_id: order.id, notes: withLedgerMetadata({
+                            receipt: order.receipt, order_expires_at: expiresAt.toISOString(),
+                            payment_window_minutes: getPaymentOrderExpiryMinutes(),
+                        }, { bucket: 'WALLET', effectAmount: amount, applied: false,
+                            event: 'deposit_order_created', referenceType: 'razorpay_order', referenceId: order.id,
+                            retentionUntil: buildRetentionUntil({ minimumDays: 365 }) }) },
+                    });
+                } catch (error) {
+                    request.log.error({ err: error, transactionId: intent.id, receipt, orderId: order.id },
+                        'Payment order created but could not be linked');
+                    return reply.code(503).send({ success: false,
+                        message: 'Payment order outcome is pending. Check payment history before retrying.',
+                        transaction_id: intent.id });
+                }
 
                 await writeAuditLog({
                     actor: {
@@ -1924,6 +1999,9 @@ export default async function paymentRoutes(fastify: FastifyInstance) {
                 );
             } catch (error) {
                 request.log.error(error);
+                if (error instanceof RazorpayOrderRejected) {
+                    return reply.code(400).send({ success: false, message: 'Payment provider rejected the order.' });
+                }
                 reply
                     .status(500)
                     .send({ success: false, message: 'Failed to create payment order' });

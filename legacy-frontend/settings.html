@@ -8,7 +8,7 @@
     <meta name="description" content="Manage your account settings and preferences.">
     <title>ZynClick Network | Settings</title>
     <script src="/app-shell-boot.js?v=20260312r2"></script>
-    <link rel="stylesheet" href="/styles.css?v=20260318r70">
+  <link rel="stylesheet" href="/styles.css?v=20260318r71">
   <meta name="theme-color" content="#ffffff">
   <link rel="icon" href="/zynclick-mark.png?v=20260313r15" type="image/png">
   <link rel="apple-touch-icon" href="/zynclick-mark.png?v=20260313r15">
@@ -77,6 +77,25 @@
                 </div>
             </article>
 
+            <article class="panel" id="knowledgeReader">
+                <h3>Help center</h3>
+                <p class="muted">Search published guidance before submitting a support ticket.</p>
+                <form id="knowledgeSearch" class="action-row">
+                    <label>Search articles <input name="search" type="search" maxlength="120"></label>
+                    <button class="btn btn-light" type="submit">Search</button>
+                </form>
+                <p id="knowledgeStatus" class="muted" role="status" aria-live="polite"></p>
+                <div id="knowledgeList"></div>
+                <button id="knowledgeMore" class="btn btn-light" type="button" hidden>More articles</button>
+                <article id="knowledgeDetail" hidden>
+                    <h4 id="knowledgeTitle"></h4>
+                    <p id="knowledgeBody" class="knowledge-body"></p>
+                    <div class="action-row">
+                        <button id="knowledgeHelpful" class="btn btn-light" type="button">Helpful</button>
+                        <button id="knowledgeUnhelpful" class="btn btn-light" type="button">Not helpful</button>
+                    </div>
+                </article>
+            </article>
             <article class="panel" id="supportTicketSection">
                 <h3>Support Ticket Desk</h3>
                 <p class="muted">Describe your problem clearly and attach one image, GIF, or video if it helps explain the issue.</p>
@@ -267,11 +286,38 @@
                 </form>
             </article>
         </section>
+        <section class="panel" id="accountDataExport">
+            <h3>Download account data</h3>
+            <p class="muted">Download a JSON copy of your account information. Credentials and integration secrets are excluded.</p>
+            <label>Data section
+                <select id="accountExportSection">
+                    <option value="all">All sections</option>
+                    <option value="profile">Profile</option>
+                    <option value="campaigns">Campaigns</option>
+                    <option value="websites">Websites</option>
+                    <option value="ad_units">Ad units</option>
+                    <option value="transactions">Transactions</option>
+                    <option value="payment_methods">Payment methods</option>
+                    <option value="support_tickets">Support tickets</option>
+                    <option value="support_messages">Support messages</option>
+                    <option value="conversions">Conversions</option>
+                    <option value="conversion_keys">Conversion key metadata</option>
+                    <option value="webhook_endpoints">Webhook endpoints</option>
+                    <option value="webhook_deliveries">Webhook deliveries</option>
+                    <option value="support_article_feedback">Support article feedback</option>
+                    <option value="activity">Account activity</option>
+                </select>
+            </label>
+            <button id="accountExportBtn" class="btn btn-light" type="button">Download JSON</button>
+            <button id="accountExportCancel" class="btn btn-light" type="button" hidden>Cancel</button>
+            <p id="accountExportStatus" role="status" aria-live="polite"></p>
+        </section>
     </main>
 
     <script src="/app-config.js?v=20260312r2"></script>
     <script src="/assets/vendor/purify.min.js"></script>
     <script src="/script.js?v=20260318r74"></script>
+    <script src="/support-knowledge.js?v=2"></script>
 </body>
 
 </html>

@@ -3,6 +3,7 @@ import cors from '@fastify/cors';
 import cookie from '@fastify/cookie';
 import multipart from '@fastify/multipart';
 import Fastify from 'fastify';
+import { registerRequestTracing } from './lib/request-tracing';
 import rawBody from 'fastify-raw-body';
 import adRoutes from './routes/ad.routes';
 import aiInternalRoutes from './routes/ai-internal.routes';
@@ -10,11 +11,18 @@ import adminRoutes from './routes/admin.routes';
 import analyticsRoutes from './routes/analytics.routes';
 import authRoutes from './routes/auth.routes';
 import campaignRoutes from './routes/campaign.routes';
+import campaignAlertRoutes from './routes/campaign-alerts.routes';
+import bulkDeliveryScheduleRoutes from './routes/bulk-delivery-schedule.routes';
+import conversionRoutes from './routes/conversion.routes';
+import conversionWebhookRoutes from './routes/conversion-webhook.routes';
+import trafficReviewRoutes from './routes/traffic-review.routes';
 import feedbackRoutes from './routes/feedback.routes';
 import i18nRoutes from './routes/i18n.routes';
 import paymentRoutes from './routes/payment.routes';
 import publisherRoutes from './routes/publisher.routes';
+import publisherInventoryRoutes from './routes/publisher-inventory.routes';
 import supportRoutes from './routes/support.routes';
+import supportKnowledgeRoutes from './routes/support-knowledge.routes';
 import uploadRoutes from './routes/upload.routes';
 import rtbRoutes from './routes/rtb.routes';
 import { ensureAdminAccountFromEnv } from './services/bootstrap.service';
@@ -42,6 +50,7 @@ import prisma, {
     getDatabaseCandidatesPreview,
 } from './lib/prisma';
 import { redis } from './lib/redis';
+import { registerHttpMetrics } from './lib/http-metrics';
 import { rateLimit } from './middleware/rateLimit';
 
 const PORT = Number.parseInt(process.env.PORT || '3000', 10);
@@ -220,6 +229,7 @@ if (process.env.NODE_ENV === 'production' && !JWT_SECRET) {
 const app = Fastify({
     logger: {
         level: NODE_ENV === 'development' ? 'info' : 'warn',
+        redact: ['req.headers.authorization', 'req.headers.cookie', 'res.headers.set-cookie'],
     },
     trustProxy: process.env.TRUST_PROXY || 'loopback, linklocal, uniquelocal',
     bodyLimit: HTTP_BODY_LIMIT_BYTES,
@@ -296,6 +306,8 @@ function shouldSample(rate: number): boolean {
 }
 
 async function registerPlugins() {
+    registerRequestTracing(app);
+    registerHttpMetrics(app);
     if (IS_PRODUCTION && ALLOWED_CORS_ORIGINS.length === 0) {
         app.log.warn('CORS_ORIGINS is empty in production. Browser origins will be blocked.');
     }
@@ -485,9 +497,16 @@ async function registerRoutes() {
     await app.register(i18nRoutes);
     await app.register(authRoutes);
     await app.register(campaignRoutes);
+    await app.register(campaignAlertRoutes);
+    await app.register(bulkDeliveryScheduleRoutes);
+    await app.register(conversionRoutes);
+    await app.register(conversionWebhookRoutes);
+    await app.register(trafficReviewRoutes);
     await app.register(publisherRoutes);
+    await app.register(publisherInventoryRoutes);
     await app.register(paymentRoutes);
     await app.register(supportRoutes);
+    await app.register(supportKnowledgeRoutes);
     await app.register(uploadRoutes);
     await app.register(rtbRoutes);
     await app.register(adRoutes);

@@ -1,5 +1,10 @@
 import { budgetPacingMultiplier } from '../utils/campaign-pacing';
 import crypto from 'crypto';
+import { attachConversionClickId } from '../lib/conversion-attribution';
+import { matchesInventoryDomainPolicy } from '../lib/inventory-domain-policy';
+import { frequencyReservationKey, parseCampaignFrequencyPolicy } from '../lib/campaign-frequency-policy';
+import { reserveCampaignCharge, runCampaignBillingTransaction, utcSpendDay } from './campaign-daily-spend.service';
+import { consumeSharedWindow, reserveSharedWindow } from '../lib/window-counter';
 import { constants as fsConstants } from 'fs';
 import { access } from 'fs/promises';
 import { hasUploadObject, usesObjectStorage } from './upload-storage.service';
@@ -47,7 +52,8 @@ import {
     trainRealtimeModel,
 } from './realtime-model.service';
 
-const ACTIVE_CAMPAIGNS_KEY = 'active_campaigns';
+import { isWithinDeliverySchedule } from '../lib/delivery-schedule';
+const ACTIVE_CAMPAIGNS_KEY = 'active_campaigns:inventory_domain_policy_v1';
 const CACHE_TTL = 300;
 const EMPTY_ACTIVE_CAMPAIGNS_CACHE_TTL = 30;
 const DEFAULT_EXPLORATION_RATE = 0.10;
@@ -536,6 +542,7 @@ interface CachedCampaign {
     billing_model: CampaignBillingModel;
     expected_ctr: number | null;
     daily_impression_cap: number | null;
+    delivery_schedule?: string | null;
     schedule_mode: 'ONE_TIME' | 'LONG_RUNNING';
     ad_size: string;
     start_date: string | Date | null;
@@ -568,6 +575,7 @@ async function loadActiveCampaignsFromDatabase(now: Date): Promise<CachedCampaig
             billing_model: true,
             expected_ctr: true,
             daily_impression_cap: true,
+            delivery_schedule: true,
             schedule_mode: true,
             ad_size: true,
             start_date: true,
@@ -1406,7 +1414,7 @@ function decodeContext(contextEncoded?: string): PersonalizationContext {
             searchTerms,
             behaviorVector,
             historyStrength: clamp(Number(parsed.history_strength || 0), 0, 1),
-            consent: Boolean(parsed.consent),
+            consent: parsed.consent === true,
             locale: normalizeLocaleToken(parsed.locale),
             timezone: normalizeTimeZoneToken(parsed.timezone),
         };
@@ -1576,6 +1584,11 @@ async function resolveAdUnit(
     });
     const cached = readCachedAdUnitResolution(cacheKey);
     if (cached !== undefined) {
+        // Delivery controls may have changed on another API instance.
+        if (cached && !await prisma.adUnit.findFirst({
+            where: { id: cached.id, is_active: true, publisher_paused: false, is_archived: false },
+            select: { id: true },
+        })) return null;
         return cached;
     }
 
@@ -1634,6 +1647,7 @@ async function resolveAdUnit(
             where: {
                 id: adUnitId,
                 is_active: true,
+                publisher_paused: false,
                 is_archived: false,
                 publisher: {
                     integration_code: siteCode,
@@ -1670,6 +1684,7 @@ async function resolveAdUnit(
     const now = new Date();
     const baseWhere: Prisma.AdUnitWhereInput = {
         is_active: true,
+        publisher_paused: false,
         is_archived: false,
         platform,
         OR: [
@@ -2459,6 +2474,7 @@ function hasCampaignBudget(campaign: CachedCampaign): boolean {
 }
 
 function isCampaignWithinSchedule(campaign: CachedCampaign, now: Date): boolean {
+    if (!isWithinDeliverySchedule(campaign.delivery_schedule, now)) return false;
     const startDate = campaign.start_date ? new Date(campaign.start_date) : null;
     const endDate = campaign.end_date ? new Date(campaign.end_date) : null;
 
@@ -2817,10 +2833,7 @@ async function markNetworkUserCampaignImpression(
     }
     try {
         const key = networkUserCampaignCapKey(campaignId, safeNetworkUserKey);
-        const count = await redis.incr(key);
-        if (count === 1) {
-            await redis.expire(key, AD_NETWORK_USER_CAP_WINDOW_SECONDS);
-        }
+        await consumeSharedWindow(key, AD_NETWORK_USER_CAP_WINDOW_SECONDS);
     } catch {
         // Ignore network-user cap cache failures.
     }
@@ -3154,10 +3167,7 @@ async function markVisitorCampaignImpression(
     }
     try {
         const key = visitorCampaignCapKey(campaignId, adUnitId, safeVisitorId);
-        const count = await redis.incr(key);
-        if (count === 1) {
-            await redis.expire(key, AD_VISITOR_CAP_WINDOW_SECONDS);
-        }
+        await consumeSharedWindow(key, AD_VISITOR_CAP_WINDOW_SECONDS);
     } catch {
         // Ignore visitor cap cache failures.
     }
@@ -3174,10 +3184,7 @@ async function consumeIpFrequencyPermit(campaignId: string, adUnitId: string, ip
 
     const key = `ads:freq:${campaignId}:${adUnitId}:${ipHash(ip)}`;
     try {
-        const count = await redis.incr(key);
-        if (count === 1) {
-            await redis.expire(key, AD_IP_CAP_WINDOW_SECONDS);
-        }
+        const { count } = await consumeSharedWindow(key, AD_IP_CAP_WINDOW_SECONDS);
         return count <= AD_IP_CAP_PER_WINDOW;
     } catch {
         return true;
@@ -3195,10 +3202,7 @@ async function consumeClickPermit(campaignId: string, adUnitId: string | undefin
 
     const key = `ads:click:${campaignId}:${adUnitId || 'na'}:${ipHash(ip)}`;
     try {
-        const count = await redis.incr(key);
-        if (count === 1) {
-            await redis.expire(key, AD_CLICK_CAP_WINDOW_SECONDS);
-        }
+        const { count } = await consumeSharedWindow(key, AD_CLICK_CAP_WINDOW_SECONDS);
         return count <= AD_CLICK_CAP_PER_WINDOW;
     } catch {
         return true;
@@ -3387,7 +3391,7 @@ export async function serveAd(
         return null;
     }
 
-    const baseMatched = campaigns.filter((campaign) => {
+    const preliminary = campaigns.filter((campaign) => {
         const campaignPlatform = campaign.platform || 'WEB';
 
         if (!hasCampaignBudget(campaign)) {
@@ -3418,6 +3422,27 @@ export async function serveAd(
         }
 
         return true;
+    });
+    // Read restrictions from the authoritative store even when campaign data is cached.
+    // A failed read aborts delivery, so cache invalidation failures cannot broaden targeting.
+    const policies = new Map<string, { inventory_domain_policy: string | null; frequency_policy: string | null;
+        daily_spend_limit: number | null; daily_spend_day: string | null; daily_spend_amount: number }>();
+    for (let offset = 0; offset < preliminary.length; offset += 300) {
+        const batches = Array.from({ length: Math.min(4, Math.ceil((preliminary.length - offset) / 75)) },
+            (_, index) => preliminary.slice(offset + index * 75, offset + (index + 1) * 75).map(c => c.id));
+        const results = await Promise.all(batches.map(ids => prisma.campaign.findMany({
+            where: { id: { in: ids }, status: CampaignStatus.ACTIVE },
+            select: { id: true, inventory_domain_policy: true, frequency_policy: true,
+                daily_spend_limit: true, daily_spend_day: true, daily_spend_amount: true },
+        })));
+        for (const rows of results) for (const row of rows) policies.set(row.id, row);
+    }
+    const spendDay = utcSpendDay(now).key;
+    const baseMatched = preliminary.filter(campaign => {
+        const policy = policies.get(campaign.id);
+        return policy && !(policy.daily_spend_limit !== null && policy.daily_spend_day === spendDay &&
+            policy.daily_spend_amount >= policy.daily_spend_limit - 1e-9) &&
+            matchesInventoryDomainPolicy(policy.inventory_domain_policy, adUnit.publisher.domain);
     });
     const strictMatched = baseMatched.filter((campaign) => {
         const creativeMode = detectCreativeMode(campaign.target_url);
@@ -3735,6 +3760,18 @@ export async function serveAd(
         if (!allowed) {
             continue;
         }
+        const storedFrequency = policies.get(candidate.campaign.id)?.frequency_policy;
+        if (storedFrequency != null) {
+            try {
+                const policy = parseCampaignFrequencyPolicy(storedFrequency)!;
+                const key = frequencyReservationKey(policy, candidate.campaign.id, adUnit.id,
+                    personalizationEnabled, normalizedVisitorId, normalizedNetworkUserKey);
+                // Configured limits require consent, an identifier and the shared counter.
+                if (!key || !await reserveSharedWindow(key, policy.windowSeconds, policy.limit)) continue;
+            } catch {
+                continue;
+            }
+        }
 
         selected = candidate;
         selectedImageUrl = creativeAsset.imageUrl;
@@ -4026,7 +4063,8 @@ async function logImpression(
     try {
         let billedAmountRecorded = 0;
         let creativeVariantSignature = 'unknown';
-        const impressionStored = await prisma.$transaction(async (tx) => {
+        const eventTime = new Date();
+        const impressionStored = await runCampaignBillingTransaction(campaignId, eventTime, true, async (tx, baseline) => {
             const campaign = await tx.campaign.findUnique({
                 where: { id: campaignId },
                 select: {
@@ -4069,22 +4107,7 @@ async function logImpression(
             billedAmountRecorded = incrementBy;
             const shouldBill = incrementBy > 0;
             if (shouldBill) {
-                if (campaign.spent + incrementBy > campaign.budget + 1e-9) {
-                    return false;
-                }
-
-                const updated = await tx.campaign.updateMany({
-                    where: {
-                        id: campaignId,
-                        status: CampaignStatus.ACTIVE,
-                        spent: { lte: campaign.budget - incrementBy + 1e-9 },
-                    },
-                    data: { spent: { increment: incrementBy } },
-                });
-
-                if (updated.count === 0) {
-                    return false;
-                }
+                if (!await reserveCampaignCharge(tx, campaignId, incrementBy, eventTime, baseline)) return false;
             }
 
             const { publisherShare, platformFee } = splitBilledAmount(incrementBy);
@@ -4099,6 +4122,7 @@ async function logImpression(
                     ip,
                     country,
                     user_agent: userAgent,
+                    created_at: eventTime,
                 },
             });
 
@@ -4394,6 +4418,7 @@ export async function handleClick(
             title: true,
             description: true,
             target_url: true,
+            conversion_tracking_since: true,
             status: true,
             category: true,
             platform: true,
@@ -4557,22 +4582,10 @@ export async function handleClick(
         );
         const { publisherShare, platformFee } = splitBilledAmount(billedAmount);
 
-        const clickStored = await prisma.$transaction(async (tx) => {
+        const eventTime = new Date();
+        const clickStored = await runCampaignBillingTransaction(campaignId, eventTime, billedAmount > 0, async (tx, baseline) => {
             if (billedAmount > 0) {
-                if (campaign.spent + billedAmount > campaign.budget + 1e-9) {
-                    return false;
-                }
-                const updated = await tx.campaign.updateMany({
-                    where: {
-                        id: campaignId,
-                        status: CampaignStatus.ACTIVE,
-                        spent: { lte: campaign.budget - billedAmount + 1e-9 },
-                    },
-                    data: { spent: { increment: billedAmount } },
-                });
-                if (updated.count === 0) {
-                    return false;
-                }
+                if (!await reserveCampaignCharge(tx, campaignId, billedAmount, eventTime, baseline)) return false;
             } else if (!(await tx.campaign.findFirst({
                 where: { id: campaignId, status: CampaignStatus.ACTIVE },
                 select: { id: true },
@@ -4591,6 +4604,7 @@ export async function handleClick(
                     country,
                     user_agent: userAgent,
                     referer,
+                    created_at: eventTime,
                 },
             });
 
@@ -4631,12 +4645,12 @@ export async function handleClick(
                     },
                 });
             }
-            return true;
+            return createdClick.id;
         }).catch((err) => {
             logAdServiceError('Click logging error', err);
             return false;
         });
-        if (!clickStored) return toPublicTargetUrl(campaign.target_url);
+        if (typeof clickStored !== 'string') return toPublicTargetUrl(campaign.target_url);
 
         streamAdEvent({
             campaign_id: campaignId,
@@ -4728,6 +4742,8 @@ export async function handleClick(
                 // Ignore profile cache updates in request path.
             });
         }
+        return attachConversionClickId(toPublicTargetUrl(campaign.target_url),
+            campaign.conversion_tracking_since && typeof clickStored === 'string' ? clickStored : null);
     }
 
     return toPublicTargetUrl(campaign.target_url);

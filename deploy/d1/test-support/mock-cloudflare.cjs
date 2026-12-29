@@ -15,7 +15,11 @@ globalThis.fetch = async (input, init) => {
   db.exec('BEGIN');
   try {
     const result = (body.batch || [body]).map(({ sql, params = [] }) => {
-      const stmt = db.prepare(sql);
+      let stmt;
+      try { stmt = db.prepare(sql); } catch (error) {
+        console.error('D1 test SQL preparation failed:', error.message, sql);
+        throw error;
+      }
       const columns = stmt.columns().map(c => c.name);
       let rows = [], changes = 0;
       if (columns.length) {

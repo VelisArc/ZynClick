@@ -26,6 +26,9 @@ import {
 } from '../constants/monetization';
 import { deleteCache, deleteCachePattern, setCache } from '../lib/redis';
 import prisma from '../lib/prisma';
+import { inventoryDomainPolicySchema, type InventoryDomainPolicy } from '../lib/inventory-domain-policy';
+import { campaignFrequencyPolicySchema, type CampaignFrequencyPolicy } from '../lib/campaign-frequency-policy';
+import { dailySpendLimitSchemaValue } from './campaign-daily-spend.service';
 import { calculateCTR, calculateECPM, getPagination } from '../utils/helpers';
 
 const CAMPAIGNS_CACHE_KEY = 'active_campaigns';
@@ -277,7 +280,7 @@ function campaignCreativeMediaTypeMultiplier(mediaType: CampaignCreativeMediaTyp
     return 1;
 }
 
-function minimumBudgetForBillingModel(
+export function minimumBudgetForBillingModel(
     model: CampaignBillingModel,
     creativePayload?: Record<string, unknown>
 ): number {
@@ -463,7 +466,7 @@ function toPublicCampaign<T extends { target_url: string }>(
     };
 }
 
-function buildCampaignPolicyReview(input: {
+export function buildCampaignPolicyReview(input: {
     title: string;
     description?: string | null;
     target_url?: string | null;
@@ -564,12 +567,18 @@ export async function createCampaign(
         end_date?: Date;
         expected_ctr?: number;
         daily_impression_cap?: number;
+        inventory_domain_policy?: InventoryDomainPolicy;
+        frequency_policy?: CampaignFrequencyPolicy;
+        daily_spend_limit?: number;
         schedule_mode?: CampaignScheduleMode;
         total_amount?: number;
         accept_ad_policy?: boolean;
     }
 ) {
     const scheduleMode = data.schedule_mode || 'ONE_TIME';
+    if (data.daily_spend_limit !== undefined && (!Number.isFinite(data.daily_spend_limit) ||
+        data.daily_spend_limit <= 0 || data.daily_spend_limit > dailySpendLimitSchemaValue ||
+        Number(data.daily_spend_limit.toFixed(2)) !== data.daily_spend_limit)) throw new Error('Invalid daily spend limit');
     const creativePayload = sanitizeJsonObject(data.creative_payload);
     assertDateRange(data.start_date, data.end_date);
     if (scheduleMode === 'ONE_TIME' && !data.end_date) {
@@ -658,6 +667,11 @@ export async function createCampaign(
                 billing_model: billingModel,
                 expected_ctr: data.expected_ctr,
                 daily_impression_cap: data.daily_impression_cap,
+                inventory_domain_policy: data.inventory_domain_policy
+                    ? JSON.stringify(inventoryDomainPolicySchema.parse(data.inventory_domain_policy)) : null,
+                frequency_policy: data.frequency_policy
+                    ? JSON.stringify(campaignFrequencyPolicySchema.parse(data.frequency_policy)) : null,
+                daily_spend_limit: data.daily_spend_limit,
                 funded_wallet_amount: funding.fromWallet,
                 funded_ad_credit_amount: funding.fromAdCredit,
                 schedule_mode: scheduleMode,
@@ -1013,6 +1027,38 @@ export async function getAdvertiserReport(advertiserId: string, days: number = 3
     };
 }
 
+export function requiresCampaignReview(current: CampaignStatus, requested: CampaignStatus | undefined, materialChange: boolean) {
+    if (requested === CampaignStatus.DRAFT || (!materialChange && requested !== CampaignStatus.PENDING)) return false;
+    return current === CampaignStatus.ACTIVE || current === CampaignStatus.PAUSED ||
+        current === CampaignStatus.REJECTED || current === CampaignStatus.PENDING || current === CampaignStatus.DRAFT;
+}
+
+export function assertCampaignStatusTransition(
+    current: CampaignStatus,
+    next: CampaignStatus | undefined,
+    endDate: Date | null,
+    now = new Date()
+) {
+    if (next === CampaignStatus.ACTIVE &&
+        (current === CampaignStatus.REJECTED || current === CampaignStatus.PENDING)) {
+        throw new Error(current === CampaignStatus.REJECTED
+            ? 'Rejected campaign cannot be resumed. Create a new compliant campaign.'
+            : 'Campaign is pending admin review and cannot be resumed yet.');
+    }
+    if (next === CampaignStatus.ACTIVE && current !== CampaignStatus.PAUSED && current !== CampaignStatus.ACTIVE) {
+        throw new Error('Only paused campaigns can be resumed.');
+    }
+    if (next === CampaignStatus.PAUSED && current !== CampaignStatus.ACTIVE && current !== CampaignStatus.PAUSED) {
+        throw new Error('Only active campaigns can be paused.');
+    }
+    if (next === CampaignStatus.PENDING && current !== CampaignStatus.DRAFT && current !== CampaignStatus.REJECTED) {
+        throw new Error('Only draft or rejected campaigns can be submitted for review.');
+    }
+    if (next === CampaignStatus.ACTIVE && endDate && endDate.getTime() <= now.getTime()) {
+        throw new Error('Expired campaigns cannot be resumed.');
+    }
+}
+
 export async function updateCampaign(
     campaignId: string,
     advertiserId: string,
@@ -1037,7 +1083,8 @@ export async function updateCampaign(
         status: CampaignStatus;
         start_date: Date;
         end_date: Date;
-    }>
+    }>,
+    expectedStatus?: CampaignStatus
 ) {
     await settleExpiredCampaigns({
         advertiserId,
@@ -1057,21 +1104,15 @@ export async function updateCampaign(
             throw new Error('Campaign not found or access denied');
         }
 
+        if (expectedStatus && existing.status !== expectedStatus) {
+            throw new Error('Campaign status changed. Refresh and retry.');
+        }
+
         if (existing.status === CampaignStatus.COMPLETED) {
             throw new Error('Settled campaign is read-only. Create a new campaign.');
         }
 
-        if (
-            rawData.status === CampaignStatus.ACTIVE &&
-            (existing.status === CampaignStatus.REJECTED ||
-                existing.status === CampaignStatus.PENDING)
-        ) {
-            throw new Error(
-                existing.status === CampaignStatus.REJECTED
-                    ? 'Rejected campaign cannot be resumed. Create a new compliant campaign.'
-                    : 'Campaign is pending admin review and cannot be resumed yet.'
-            );
-        }
+        assertCampaignStatusTransition(existing.status, rawData.status, existing.end_date);
 
         const payload: Prisma.CampaignUpdateInput = { ...rawData };
         if (creative_payload !== undefined) {
@@ -1101,6 +1142,9 @@ export async function updateCampaign(
         const nextBudget = allowZeroBudget
             ? ensureNonNegativeAmount(rawData.budget ?? existing.budget)
             : ensurePositiveAmount(rawData.budget ?? existing.budget);
+        if (rawData.status === CampaignStatus.ACTIVE && nextBudget <= existing.spent) {
+            throw new Error('Campaign has no remaining budget.');
+        }
         const nextBillingModel = rawData.billing_model ?? existing.billing_model;
         if (nextBudget > 0) {
             const minimumBudget = minimumBudgetForBillingModel(
@@ -1150,6 +1194,38 @@ export async function updateCampaign(
 
         payload.image_url = nextImageUrl || '';
         payload.target_url = normalizeTargetUrlForStorage(nextCreativeMode, nextTargetCandidate);
+
+        // Material changes must pass the same review gate as a new campaign.
+        const reviewFields = new Set([
+            'title', 'description', 'target_url', 'image_url', 'geo_target', 'platform', 'category',
+            'device_target', 'budget', 'bid_amount', 'billing_model', 'expected_ctr',
+            'daily_impression_cap', 'schedule_mode', 'ad_size', 'start_date', 'end_date',
+        ]);
+        const changes = {
+            ...rawData,
+            ...(rawData.target_url !== undefined ? { target_url: payload.target_url } : {}),
+            ...(rawData.geo_target ? { geo_target: normalizeGeoTargets(rawData.geo_target) } : {}),
+        };
+        const materialChange = Object.entries(changes).some(([key, value]) =>
+            reviewFields.has(key) && value !== undefined &&
+            JSON.stringify(value) !== JSON.stringify(existing[key as keyof typeof existing])
+        ) || (creative_mode !== undefined && nextCreativeMode !== detectCreativeMode(existing.target_url)) ||
+            (creative_payload !== undefined && JSON.stringify(normalizedCreativePayload) !== JSON.stringify(existing.creative_payload));
+        if (requiresCampaignReview(existing.status, rawData.status, materialChange)) {
+            const review = evaluateCampaignPolicy({
+                title: rawData.title ?? existing.title,
+                description: rawData.description ?? existing.description ?? undefined,
+                target_url: nextCreativeMode === CREATIVE_MODE_IMAGE_WITH_LINK ? nextTargetCandidate || undefined : undefined,
+                image_url: nextImageUrl || undefined,
+                has_text_creative: creativePayloadHasTextContent(nextEffectiveCreativePayload),
+                budget: nextBudget,
+                bid_amount: nextBid,
+                daily_impression_cap: rawData.daily_impression_cap ?? existing.daily_impression_cap ?? undefined,
+                start_date: nextStartDate,
+                end_date: nextEndDate,
+            });
+            payload.status = review.auto_reject ? CampaignStatus.REJECTED : CampaignStatus.PENDING;
+        }
 
         const existingFundedAdCredit = Math.max(
             0,
@@ -1290,7 +1366,7 @@ export async function updateCampaign(
         payload.funded_wallet_amount = fundedWallet;
 
         return tx.campaign.update({
-            where: { id: campaignId },
+            where: { id: campaignId, ...(rawData.status || expectedStatus || materialChange ? { status: existing.status } : {}) },
             data: payload,
         });
     });
@@ -1527,6 +1603,7 @@ export async function refreshActiveCampaignsCache() {
             billing_model: true,
             expected_ctr: true,
             daily_impression_cap: true,
+            delivery_schedule: true,
             schedule_mode: true,
             ad_size: true,
             start_date: true,

@@ -48,7 +48,9 @@
                         <option value="90">Last 3 Months</option>
                     </select>
                     <button id="exportReportBtn" class="btn btn-light" type="button">Export CSV</button>
+                    <button id="exportPortfolioBtn" class="btn btn-light" type="button" hidden>Export campaign portfolio</button>
                 </div>
+                <p id="portfolioExportStatus" class="muted" role="status" aria-live="polite"></p>
                 <p class="muted">Use a shorter range for sharper campaign diagnostics and a longer range for payout review.</p>
             </div>
         </section>
@@ -114,6 +116,11 @@
             <div class="charts-placeholder">
                 <div id="reportSummary" class="report-kpis"></div>
                 <div id="reportInsights" class="report-insights"></div>
+                <section aria-label="Period comparison" aria-live="polite">
+                    <h3>Performance diagnostics</h3>
+                    <p id="reportDiagnosticsHint" class="muted">Loading period comparison...</p>
+                    <div id="reportDiagnostics" class="report-insights"></div>
+                </section>
                 <div id="reportTrendChart" class="report-trend-chart" aria-label="Trend chart"></div>
                 <p id="reportSummaryHint" class="muted">Loading report summary...</p>
                 <p id="reportNarrative" class="muted">Preparing trend narrative...</p>
@@ -171,10 +178,42 @@
                 </table>
             </div>
         </section>
+        <section id="publisherInventoryReport" class="panel reports-data-panel" hidden>
+            <div class="panel-head panel-head-copy">
+                <div><h2>Publisher inventory report</h2>
+                <p class="muted">Compare ad units across equal rolling periods. Earnings are publisher net earnings in INR.</p></div>
+            </div>
+            <div class="report-filter-grid">
+                <label class="filter-field"><span>Period</span>
+                    <select id="inventoryReportDays"><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option><option value="365">365 days</option></select>
+                </label>
+                <label class="filter-field"><span>Website</span><select id="inventoryReportWebsite"><option value="">All websites</option></select></label>
+                <label class="filter-field"><span>Unit state</span>
+                    <select id="inventoryReportState"><option value="ALL">All</option><option value="ACTIVE">Active</option><option value="PAUSED">Paused</option><option value="ARCHIVED">Archived</option></select>
+                </label>
+            </div>
+            <div class="action-row">
+                <button id="inventoryReportLoad" class="btn btn-light" type="button">Load report</button>
+                <button id="inventoryReportExport" class="btn btn-light" type="button" disabled>Export all CSV</button>
+                <button id="inventoryReportCancel" class="btn btn-light" type="button" hidden>Cancel export</button>
+            </div>
+            <p id="inventoryReportStatus" class="muted" role="status" aria-live="polite"></p>
+            <div class="table-wrap">
+                <table class="data-table">
+                    <thead><tr><th>Ad unit</th><th>Website</th><th>Configuration</th><th>Impressions</th><th>Clicks</th><th>CTR</th><th>Net earnings</th><th>Net eCPM</th><th>Change</th><th>Review</th></tr></thead>
+                    <tbody id="inventoryReportRows"></tbody>
+                </table>
+            </div>
+            <div class="action-row">
+                <button id="inventoryReportPrevious" class="btn btn-light" type="button" disabled>Previous</button>
+                <button id="inventoryReportNext" class="btn btn-light" type="button" disabled>Next</button>
+            </div>
+        </section>
     </main>
 
     <script src="app-config.js"></script>
     <script src="/assets/vendor/purify.min.js"></script>
+    <script src="publisher-inventory-report.js"></script>
     <script src="script.js"></script>
 </body>
 

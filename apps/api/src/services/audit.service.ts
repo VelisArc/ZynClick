@@ -28,7 +28,7 @@ function normalizeUserAgent(userAgent?: string | string[] | null): string | null
     return userAgent.slice(0, 512) || null;
 }
 
-export async function writeAuditLog(input: AuditLogInput): Promise<void> {
+export async function writeAuditLog(input: AuditLogInput, options?: { required?: boolean }): Promise<void> {
     try {
         await prisma.auditLog.create({
             data: {
@@ -42,7 +42,8 @@ export async function writeAuditLog(input: AuditLogInput): Promise<void> {
                 metadata: input.metadata || undefined,
             },
         });
-    } catch {
-        // Audit logging must not break business flows.
+    } catch (error) {
+        if (options?.required) throw error;
+        // Best-effort audit logging must not break existing business flows.
     }
 }

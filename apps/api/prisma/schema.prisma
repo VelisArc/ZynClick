@@ -174,6 +174,10 @@ model User {
   approved_account_deletion_requests AccountDeletionRequest[] @relation("AccountDeletionAdmin")
   support_tickets SupportTicket[] @relation("SupportTicketUser")
   reviewed_support_tickets SupportTicket[] @relation("SupportTicketReviewer")
+  support_messages SupportMessage[] @relation("SupportMessageSender")
+  conversion_keys ConversionKey[]
+  webhook_endpoint WebhookEndpoint?
+  support_article_feedback SupportArticleFeedback[]
 
   @@index([email])
   @@index([role])
@@ -249,6 +253,7 @@ model AdUnit {
   active_until DateTime?
   code_snippet String   @db.Text
   is_active    Boolean  @default(true)
+  publisher_paused Boolean @default(false)
   is_archived Boolean @default(false)
   archived_at DateTime?
   archive_reason String?
@@ -293,6 +298,13 @@ model Campaign {
   billing_model CampaignBillingModel @default(CPM)
   expected_ctr  Float?
   daily_impression_cap Int?
+  delivery_schedule String?
+  inventory_domain_policy String?
+  frequency_policy String?
+  daily_spend_limit Float?
+  daily_spend_day String?
+  daily_spend_amount Float @default(0)
+  conversion_tracking_since DateTime?
   funded_wallet_amount Float @default(0)
   funded_ad_credit_amount Float @default(0)
   schedule_mode CampaignScheduleMode @default(ONE_TIME)
@@ -306,6 +318,9 @@ model Campaign {
   advertiser  User         @relation(fields: [advertiser_id], references: [id], onDelete: Cascade)
   impressions Impression[]
   clicks      Click[]
+  conversions Conversion[]
+  alert_rules CampaignAlertRule[]
+  traffic_quality_case TrafficQualityCase?
 
   @@index([advertiser_id])
   @@index([status])
@@ -315,6 +330,73 @@ model Campaign {
   @@index([device_target])
   @@index([bid_amount(sort: Desc)])
   @@map("campaigns")
+}
+
+model CampaignAlertRule {
+  id            String @id
+  campaign_id   String
+  kind          String
+  threshold     Float?
+  window_days   Int
+  min_impressions Int
+  enabled       Boolean @default(true)
+  version       Int @default(1)
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+  campaign      Campaign @relation(fields: [campaign_id], references: [id], onDelete: Cascade)
+  events        CampaignAlertEvent[]
+
+  @@unique([campaign_id, kind])
+  @@index([enabled, id])
+  @@map("campaign_alert_rules")
+}
+
+model CampaignAlertEvent {
+  id           String @id
+  rule_id      String
+  day_key      String
+  observed     Float
+  message      String
+  created_at   DateTime @default(now())
+  read_at      DateTime?
+  rule         CampaignAlertRule @relation(fields: [rule_id], references: [id], onDelete: Cascade)
+
+  @@unique([rule_id, day_key])
+  @@index([rule_id, created_at])
+  @@map("campaign_alert_events")
+}
+
+model TrafficQualityCase {
+  id            String   @id
+  campaign_id   String   @unique
+  status        String
+  version       Int
+  snapshot      String
+  opened_by     String
+  updated_by    String
+  last_event_id String
+  created_at    DateTime
+  updated_at    DateTime
+  campaign      Campaign @relation(fields: [campaign_id], references: [id], onDelete: Cascade)
+  events        TrafficQualityEvent[]
+
+  @@index([status, updated_at])
+  @@map("traffic_quality_cases")
+}
+
+model TrafficQualityEvent {
+  id         String   @id
+  case_id    String
+  version    Int
+  status     String
+  note       String
+  snapshot   String
+  actor_id   String
+  created_at DateTime
+  review     TrafficQualityCase @relation(fields: [case_id], references: [id], onDelete: Cascade)
+
+  @@unique([case_id, version])
+  @@map("traffic_quality_events")
 }
 
 // ─── Impression ───
@@ -358,12 +440,81 @@ model Click {
 
   campaign Campaign @relation(fields: [campaign_id], references: [id], onDelete: Cascade)
   ad_unit  AdUnit?  @relation(fields: [ad_unit_id], references: [id], onDelete: SetNull)
+  conversions Conversion[]
 
   @@index([campaign_id])
   @@index([ad_unit_id])
   @@index([created_at])
   @@index([ip])
   @@map("clicks")
+}
+
+model Conversion {
+  id           String   @id @default(cuid())
+  campaign_id  String
+  click_id     String
+  external_id  String
+  value_minor  Int
+  created_at   DateTime @default(now())
+
+  campaign Campaign @relation(fields: [campaign_id], references: [id], onDelete: Cascade)
+  click    Click    @relation(fields: [click_id], references: [id], onDelete: Cascade)
+  webhook_deliveries WebhookDelivery[]
+
+  @@unique([campaign_id, external_id])
+  @@index([campaign_id, created_at, id])
+  @@index([click_id])
+  @@map("conversions")
+}
+
+model WebhookEndpoint {
+  id                String   @id @default(cuid())
+  user_id           String   @unique
+  url               String
+  secret_ciphertext String
+  enabled           Boolean  @default(true)
+  created_at        DateTime @default(now())
+  updated_at        DateTime @updatedAt
+  user              User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  deliveries        WebhookDelivery[]
+
+  @@map("webhook_endpoints")
+}
+
+model WebhookDelivery {
+  id              String   @id
+  endpoint_id     String
+  conversion_id   String
+  status          String   @default("PENDING")
+  attempts        Int      @default(0)
+  next_attempt_at DateTime?
+  lease_token     String?
+  lease_until     DateTime?
+  last_error      String?
+  delivered_at    DateTime?
+  created_at      DateTime @default(now())
+  endpoint        WebhookEndpoint @relation(fields: [endpoint_id], references: [id], onDelete: Cascade)
+  conversion      Conversion @relation(fields: [conversion_id], references: [id], onDelete: Cascade)
+
+  @@unique([endpoint_id, conversion_id])
+  @@index([status, next_attempt_at])
+  @@index([endpoint_id, created_at])
+  @@map("webhook_deliveries")
+}
+
+model ConversionKey {
+  id          String   @id
+  user_id     String
+  name        String
+  secret_hash String
+  created_at  DateTime @default(now())
+  expires_at  DateTime
+  revoked_at  DateTime?
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id, created_at])
+  @@map("conversion_keys")
 }
 
 // ─── Banned IP ───
@@ -610,10 +761,77 @@ model SupportTicket {
 
   user        User  @relation("SupportTicketUser", fields: [user_id], references: [id], onDelete: Cascade)
   reviewed_by User? @relation("SupportTicketReviewer", fields: [reviewed_by_id], references: [id], onDelete: SetNull)
+  messages SupportMessage[]
 
   @@index([user_id, created_at])
   @@index([status, created_at])
   @@index([priority, created_at])
   @@index([reviewed_by_id, created_at])
   @@map("support_tickets")
+}
+
+model SupportMessage {
+  id          String   @id @default(cuid())
+  ticket_id   String
+  sender_id   String?
+  sender_role Role
+  body        String   @db.Text
+  request_key String
+  created_at  DateTime @default(now())
+
+  ticket SupportTicket @relation(fields: [ticket_id], references: [id], onDelete: Cascade)
+  sender User? @relation("SupportMessageSender", fields: [sender_id], references: [id], onDelete: SetNull)
+
+  @@unique([ticket_id, request_key])
+  @@index([ticket_id, created_at, id])
+  @@index([sender_id])
+  @@map("support_messages")
+}
+
+model SupportArticle {
+  id           String   @id
+  slug         String   @unique
+  title        String
+  category     String
+  body         String
+  status       String   @default("DRAFT")
+  version      Int      @default(1)
+  updated_by   String
+  published_at DateTime?
+  created_at   DateTime @default(now())
+  updated_at   DateTime @updatedAt
+  feedback     SupportArticleFeedback[]
+  revisions    SupportArticleRevision[]
+
+  @@index([status, category, id])
+  @@map("support_articles")
+}
+
+model SupportArticleFeedback {
+  id         String @id
+  article_id String
+  user_id    String
+  helpful    Boolean
+  updated_at DateTime @updatedAt
+  article    SupportArticle @relation(fields: [article_id], references: [id], onDelete: Cascade)
+  user       User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@unique([article_id, user_id])
+  @@map("support_article_feedback")
+}
+
+model SupportArticleRevision {
+  id         String @id
+  article_id String
+  version    Int
+  title      String
+  category   String
+  body       String
+  status     String
+  updated_by String
+  created_at DateTime
+  article    SupportArticle @relation(fields: [article_id], references: [id], onDelete: Cascade)
+
+  @@unique([article_id, version])
+  @@map("support_article_revisions")
 }

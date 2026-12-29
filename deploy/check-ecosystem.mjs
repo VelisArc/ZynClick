@@ -2,12 +2,18 @@ import { spawn, spawnSync } from 'node:child_process';
 
 // Run independent checks without requiring external services.
 const checks = [
+  ['sdk tests', 'npm run test --workspace @zynclick/sdk'],
   ['api tests', 'npm run test --workspace apps/api'],
   ['api typecheck', 'node node_modules/typescript/bin/tsc --noEmit -p apps/api/tsconfig.json'],
   ['api lint', 'npm run lint --workspace apps/api'],
+  ['api build', 'npm run build --workspace apps/api'],
   ['web typecheck', 'npx tsc --noEmit -p apps/web/tsconfig.json'],
   ['web lint', 'npm run lint --workspace apps/web'],
   ['static site', 'node deploy/validate-static-site.mjs'],
+  ['d1 schema drift', 'node deploy/d1/check-schema-drift.cjs'],
+  ['cloudflare tests', 'node --test deploy/cloudflare/*.test.mjs deploy/cloudflare/*.test.cjs'],
+  ['d1 tests', 'node --test deploy/d1/*.test.mjs deploy/d1/*.test.cjs'],
+  ['amplify tests', 'node --test deploy/amplify/*.test.mjs'],
 ];
 
 async function runCheck([name, command]) {

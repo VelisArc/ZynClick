@@ -1,0 +1,10 @@
+apiVersion: 1
+providers:
+  - name: ZynClick
+    orgId: 1
+    folder: ZynClick
+    type: file
+    disableDeletion: true
+    editable: false
+    options:
+      path: /var/lib/grafana/dashboards

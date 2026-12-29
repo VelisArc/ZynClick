@@ -27,6 +27,7 @@ from models.model_health import trigger_maintenance
 from models.training_queue import enqueue_signal, drain_queue as tq_drain, get_queue_diagnostics
 from models.retraining_worker import trigger_retraining, get_retraining_diagnostics
 from models.campaign_variants import preview_variants as cv_preview
+from models.offline_evaluation import evaluate_predictions
 
 
 @asynccontextmanager
@@ -124,6 +125,24 @@ class TrainReq(FeatureRequest):
 class VariantReq(BaseModel):
     campaign: dict
     count: int = 3
+
+class EvaluationRow(BaseModel):
+    label: int = Field(ge=0, le=1, strict=True)
+    probability: float = Field(ge=0, le=1, allow_inf_nan=False)
+    baseline: float | None = Field(default=None, ge=0, le=1, allow_inf_nan=False)
+    segment: str | None = Field(default=None, min_length=1, max_length=64, pattern=r"^[A-Za-z0-9][A-Za-z0-9_. -]{0,63}$")
+
+class EvaluationRequest(BaseModel):
+    rows: list[EvaluationRow] = Field(min_length=1, max_length=10000)
+    bins: int = Field(default=10, ge=2, le=50)
+    threshold: float = Field(default=0.5, ge=0, le=1, allow_inf_nan=False)
+
+@app.post("/api/ai/evaluate")
+async def api_evaluate(req: EvaluationRequest):
+    try:
+        return await asyncio.to_thread(evaluate_predictions, [row.model_dump() for row in req.rows], req.bins, req.threshold)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 # ── Health ───────────────────────────────────────────────────────

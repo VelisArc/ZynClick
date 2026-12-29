@@ -1,4 +1,5 @@
 import { signRtbToken } from '../lib/jwt';
+import { analyzeReport } from '../services/report-insights.service';
 import {
     AdCategory,
     AdUnitCreativePreference,
@@ -884,7 +885,7 @@ export default async function publisherRoutes(fastify: FastifyInstance) {
                 const user = request.user as JWTPayload;
                 const { days } = request.query as z.infer<typeof daysQuerySchema>;
                 const report = await getPublisherReport(user.id, days);
-                reply.send(apiResponse(report));
+                reply.send(apiResponse({ ...report, diagnostics: analyzeReport(report.daily) }));
             } catch (err) {
                 const message = err instanceof Error ? err.message : 'Failed to load report';
                 reply.status(500).send({ success: false, message });

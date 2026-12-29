@@ -105,7 +105,7 @@ if ! compose run --rm --no-deps -v "$root/deploy/amplify/check-provider-config.m
     fail 'Payment provider configuration is incomplete or invalid'
 fi
 # Refuse schema drift. Apply reviewed migrations separately before retrying.
-if ! compose run --rm --no-deps --entrypoint ./node_modules/.bin/prisma api migrate diff \
+if ! compose run --rm --no-deps --entrypoint ./node_modules/.bin/prisma migrate diff \
     --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --exit-code; then
     restore_tags
     fail 'Schema differs or could not be checked; review migrations before rollout'

@@ -2,6 +2,7 @@ import { Prisma, SupportTicketPriority, SupportTicketStatus } from '@prisma/clie
 import prisma from '../lib/prisma';
 import { getPagination } from '../utils/helpers';
 import { decodeTicketHistoryCursor, encodeTicketHistoryCursor } from '../utils/ticket-history-cursor';
+import { SlaFilter, supportSla, supportSlaWhere } from './support-sla.service';
 
 type CreateSupportTicketInput = {
     userId: string;
@@ -23,6 +24,7 @@ type ListAdminSupportTicketsParams = {
     priority?: SupportTicketPriority;
     hasAttachment?: boolean;
     search?: string;
+    sla?: SlaFilter;
 };
 
 type UpdateSupportTicketByAdminInput = {
@@ -136,6 +138,7 @@ export async function listSupportTicketsForUser(userId: string, limit = 24, rawC
 }
 
 export async function listSupportTicketsForAdmin(params?: ListAdminSupportTicketsParams) {
+    const now = new Date();
     const { skip, take, page, limit } = getPagination(params?.page ?? 1, params?.limit ?? 20);
     const search = String(params?.search || '').trim();
     const where: Prisma.SupportTicketWhereInput = {};
@@ -163,10 +166,12 @@ export async function listSupportTicketsForAdmin(params?: ListAdminSupportTicket
         ];
     }
 
-    const [tickets, total] = await Promise.all([
+    const filteredWhere: Prisma.SupportTicketWhereInput = params?.sla
+        ? { AND: [where, supportSlaWhere(params.sla, now)] } : where;
+    const [tickets, total, ...slaCounts] = await Promise.all([
         prisma.supportTicket.findMany({
-            where,
-            orderBy: [{ status: 'asc' }, { updated_at: 'desc' }],
+            where: filteredWhere,
+            orderBy: params?.sla ? [{ created_at: 'asc' }, { id: 'asc' }] : [{ status: 'asc' }, { updated_at: 'desc' }],
             skip,
             take,
             include: {
@@ -187,10 +192,12 @@ export async function listSupportTicketsForAdmin(params?: ListAdminSupportTicket
                 },
             },
         }),
-        prisma.supportTicket.count({ where }),
+        prisma.supportTicket.count({ where: filteredWhere }),
+        ...(['overdue', 'due_soon', 'on_track'] as const).map(sla => prisma.supportTicket.count({ where: supportSlaWhere(sla, now) })),
     ]);
 
-    return { tickets, total, page, limit };
+    return { tickets: tickets.map(ticket => ({ ...ticket, sla: supportSla(ticket, now) })), total, page, limit,
+        sla_summary: { overdue: slaCounts[0], due_soon: slaCounts[1], on_track: slaCounts[2], as_of: now.toISOString() } };
 }
 
 export class SupportTicketConflictError extends Error {}

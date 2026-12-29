@@ -1,0 +1,1 @@
+ALTER TABLE ad_units ADD COLUMN publisher_paused BOOLEAN NOT NULL DEFAULT 0;

@@ -2,7 +2,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 async function proxy(request: Request, context: { params: Promise<{ path: string[] }> }) {
-  const configured = process.env.API_UPSTREAM_URL;
+  const configured = process.env.API_UPSTREAM_URL || process.env.API_INTERNAL_URL;
   if (!configured) return Response.json({ success: false, message: 'API upstream is not configured.' }, { status: 503 });
   let upstream: URL;
   try {
@@ -32,7 +32,7 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
     const response = await fetch(upstream, options);
     const out = new Headers(response.headers);
     for (const key of ['connection', 'content-length', 'content-encoding', 'transfer-encoding', 'set-cookie']) out.delete(key);
-    for (const cookie of response.headers.getSetCookie()) out.append('set-cookie', cookie);
+    for (const cookie of response.headers.getSetCookie()) out.append('set-cookie', cookie.replace(/;\s*Domain=[^;]*/gi, ''));
     out.set('cache-control', 'private, no-store');
     return new Response(response.body, { status: response.status, headers: out });
   } catch {

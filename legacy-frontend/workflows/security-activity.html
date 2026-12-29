@@ -41,6 +41,16 @@
       </div>
     </section>
 
+    <section class="panel" aria-labelledby="securityActivityHeading">
+      <div class="panel-head">
+        <h3 id="securityActivityHeading">Account security history</h3>
+        <button id="securityActivityRefresh" class="btn btn-light" type="button">Refresh</button>
+      </div>
+      <p id="securityActivityStatus" class="muted" role="status">Loading security events...</p>
+      <div id="securityActivityItems" class="report-insights"></div>
+      <button id="securityActivityMore" class="btn btn-light" type="button" hidden>Load more</button>
+    </section>
+
     <section class="service-grid two-col workflow-blocks">
       <article class="panel">
         <h3>Control Checklist</h3>

@@ -1,0 +1,25 @@
+{
+  "name": "@zynclick/sdk",
+  "version": "1.0.0",
+  "description": "Server-side ZynClick advertiser and support API client",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": ["dist", "README.md"],
+  "engines": { "node": ">=22.19.0" },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "lint": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && node --test test/*.test.cjs",
+    "test:integration": "npm run build && node ../../node_modules/prisma/build/index.js generate --schema ../../apps/api/prisma/schema.prisma && node ../../deploy/d1/generate-client-schema.mjs && node ../../node_modules/prisma/build/index.js generate --schema ../../apps/api/prisma/schema.d1.prisma && node --max-old-space-size=2048 ../../node_modules/typescript/bin/tsc -p ../../apps/api/tsconfig.json && node test/integration.cjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.4",
+    "typescript": "^5.7.3"
+  }
+}

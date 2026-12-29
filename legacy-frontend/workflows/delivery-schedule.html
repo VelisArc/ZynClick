@@ -1,78 +1,41 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="ZynClick v2.8.0 workflow: Delivery Schedule">
-  <title>ZynClick Workflow | Delivery Schedule</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; img-src 'self' data: blob: https:; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firebasestorage.googleapis.com https://firestore.googleapis.com https://www.googleapis.com; form-action 'self'">
+  <title>ZynClick Network | Campaign Delivery Schedule</title>
+  <script src="../app-shell-boot.js"></script>
   <link rel="stylesheet" href="../styles.css">
-  <meta name="theme-color" content="#ffffff">
-  <link rel="icon" href="/zynclick-mark.png?v=20260313r15" type="image/png">
-  <link rel="apple-touch-icon" href="/zynclick-mark.png?v=20260313r15">
-  <link rel="manifest" href="/site.webmanifest?v=20260313r15">
 </head>
 <body data-page="workflow-detail">
-  <header class="site-header">
-    <div class="container nav-wrap">
-      <a class="brand" href="../publisher-dashboard.html">ZynClick Network</a>
-      <nav class="nav-links">
-        <a href="../publisher-dashboard.html"><span class="nav-pill">DB</span>Dashboard</a>
-        <a href="../websites.html"><span class="nav-pill">WS</span>Websites</a>
-        <a href="../inventory.html"><span class="nav-pill">IV</span>Inventory</a>
-        <a href="../ad-units.html"><span class="nav-pill">CP</span>Campaigns</a>
-        <a href="../workflow-center.html" class="active"><span class="nav-pill">WF</span>Workflows</a>
-        <a href="error-center.html"><span class="nav-pill">ER</span>Errors</a>
-      </nav>
-    </div>
-  </header>
+  <header class="site-header"><div class="container nav-wrap">
+    <a class="brand" href="../publisher-dashboard.html">ZynClick Network</a>
+    <nav class="nav-links"><a href="../ad-units.html">Campaigns</a><a href="../workflow-center.html">Workflows</a><a href="../settings.html">Settings</a></nav>
+  </div></header>
   <main class="container dashboard-page">
-    <section class="panel workflow-hero">
-      <p class="workflow-eyebrow">Ad Unit Workflow</p>
-      <h3>Delivery Schedule</h3>
-      <p class="muted">This is a dedicated v2.8.0 workflow page. Follow the checklist in order and do not skip validation gates.</p>
-      <div class="summary-status-row">
-        <span class="summary-pill missing">Input: Required</span>
-        <span class="summary-pill missing">Validation: Pending</span>
-        <span class="summary-pill missing">Approval: Pending</span>
-      </div>
-    </section>
-    <section class="service-grid two-col workflow-blocks">
-      <article class="panel">
-        <h3>What To Do</h3>
-        <ol class="quick-step-list">
-          <li>Open relevant page from dashboard and verify prerequisites.</li>
-          <li>Fill required inputs with real production values only.</li>
-          <li>Run validation and check status chips become Connected.</li>
-          <li>Resolve all warnings before moving to the next workflow.</li>
-        </ol>
-      </article>
-      <article class="panel">
-        <h3>Success Criteria</h3>
-        <ul class="rules-list">
-          <li>No blocker errors in API response.</li>
-          <li>Status is approved/active for this workflow stage.</li>
-          <li>Audit timestamp recorded after last change.</li>
-          <li>Downstream dependency checks pass.</li>
-        </ul>
-      </article>
-      <article class="panel">
-        <h3>Common Errors</h3>
-        <ul class="rules-list">
-          <li>Invalid URL/domain format.</li>
-          <li>Policy or ownership prerequisite missing.</li>
-          <li>Pending payment/webhook reconciliation.</li>
-          <li>Rate limit or stale session token.</li>
-        </ul>
-      </article>
-      <article class="panel">
-        <h3>Fix Route</h3>
-        <div class="action-column">
-          <a class="btn btn-light" href="error-center.html">Open Error Center</a>
-          <a class="btn btn-light" href="../websites.html">Open Websites</a>
-          <a class="btn btn-light" href="../ad-units.html">Open Campaigns</a>
-          <a class="btn btn-dark" href="../workflow-center.html">Back To Workflow Center</a>
+    <section class="panel">
+      <h1>Campaign delivery schedule</h1>
+      <p class="muted">Restrict delivery to weekly local-time windows. Overnight windows continue into the next day.</p>
+      <label>Campaign <select id="scheduleCampaign"><option value="">Select a campaign</option></select></label>
+      <button id="scheduleMoreCampaigns" class="btn btn-light" type="button" hidden>More campaigns</button>
+      <form id="deliveryScheduleForm" class="form-stack">
+        <label>IANA timezone <input id="scheduleTimezone" required maxlength="80" placeholder="Asia/Kolkata"></label>
+        <div id="scheduleWindows"></div>
+        <button id="scheduleAddWindow" class="btn btn-light" type="button">Add window</button>
+        <div class="action-row">
+          <button id="scheduleSave" class="btn btn-dark" type="submit" disabled>Save schedule</button>
+          <button id="scheduleClear" class="btn btn-light" type="button" disabled>Allow all times</button>
+          <select id="schedulePreviewDays" aria-label="Preview period"><option value="7">Next 7 days</option><option value="14">Next 14 days</option></select>
+          <button id="schedulePreview" class="btn btn-light" type="button">Preview windows</button>
         </div>
-      </article>
+      </form>
+      <p id="scheduleStatus" class="muted" role="status">Loading campaigns...</p>
+      <section id="schedulePreviewPanel" aria-live="polite" hidden>
+        <h2>Upcoming delivery windows</h2>
+        <p id="schedulePreviewSummary" class="muted"></p>
+        <ol id="schedulePreviewWindows"></ol>
+      </section>
     </section>
   </main>
   <script src="../app-config.js"></script>
@@ -80,6 +43,3 @@
   <script src="../script.js"></script>
 </body>
 </html>
-
-
-

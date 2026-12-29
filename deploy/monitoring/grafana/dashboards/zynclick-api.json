@@ -1,0 +1,59 @@
+{
+  "uid": "zynclick-api",
+  "title": "ZynClick API",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": { "from": "now-6h", "to": "now" },
+  "tags": ["zynclick", "api"],
+  "panels": [
+    {
+      "id": 1,
+      "title": "Requests per second",
+      "type": "timeseries",
+      "datasource": { "type": "prometheus", "uid": "zynclick-prometheus" },
+      "gridPos": { "x": 0, "y": 0, "w": 12, "h": 8 },
+      "targets": [{ "refId": "A", "expr": "sum by (instance) (rate(zynclick_http_requests_total{job=\"zynclick-api\"}[5m]))", "legendFormat": "{{instance}}" }],
+      "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] }
+    },
+    {
+      "id": 2,
+      "title": "Server error ratio",
+      "type": "timeseries",
+      "datasource": { "type": "prometheus", "uid": "zynclick-prometheus" },
+      "gridPos": { "x": 12, "y": 0, "w": 12, "h": 8 },
+      "targets": [{ "refId": "A", "expr": "(sum(rate(zynclick_http_requests_total{job=\"zynclick-api\",status=\"5xx\"}[5m])) or vector(0)) / clamp_min(sum(rate(zynclick_http_requests_total{job=\"zynclick-api\"}[5m])), 0.000001)", "legendFormat": "5xx ratio" }],
+      "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "max": 1 }, "overrides": [] }
+    },
+    {
+      "id": 3,
+      "title": "P95 latency by route",
+      "type": "timeseries",
+      "datasource": { "type": "prometheus", "uid": "zynclick-prometheus" },
+      "gridPos": { "x": 0, "y": 8, "w": 16, "h": 9 },
+      "targets": [{ "refId": "A", "expr": "topk(10, histogram_quantile(0.95, sum by (le, route) (rate(zynclick_http_request_duration_seconds_bucket{job=\"zynclick-api\"}[5m]))))", "legendFormat": "{{route}}" }],
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] }
+    },
+    {
+      "id": 4,
+      "title": "Scrape availability",
+      "type": "timeseries",
+      "datasource": { "type": "prometheus", "uid": "zynclick-prometheus" },
+      "gridPos": { "x": 16, "y": 8, "w": 8, "h": 9 },
+      "targets": [{ "refId": "A", "expr": "up{job=\"zynclick-api\"}", "legendFormat": "{{instance}}" }],
+      "fieldConfig": { "defaults": { "min": 0, "max": 1 }, "overrides": [] }
+    },
+    {
+      "id": 5,
+      "title": "Process memory",
+      "type": "timeseries",
+      "datasource": { "type": "prometheus", "uid": "zynclick-prometheus" },
+      "gridPos": { "x": 0, "y": 17, "w": 24, "h": 8 },
+      "targets": [
+        { "refId": "A", "expr": "zynclick_process_resident_memory_bytes{job=\"zynclick-api\"}", "legendFormat": "RSS {{instance}}" },
+        { "refId": "B", "expr": "zynclick_process_heap_used_bytes{job=\"zynclick-api\"}", "legendFormat": "Heap {{instance}}" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "bytes" }, "overrides": [] }
+    }
+  ]
+}

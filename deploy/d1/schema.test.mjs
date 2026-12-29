@@ -2,8 +2,13 @@ import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import schemaDrift from './check-schema-drift.cjs';
 
 const sql = readFileSync(new URL('./migrations/0001_initial.sql', import.meta.url), 'utf8');
+
+test('all migrated D1 columns cover the generated Prisma schema', () => {
+  assert.deepEqual(schemaDrift.checkSchemaDrift(), []);
+});
 
 test('D1 initial schema enforces core constraints and cascades', () => {
   const db = new DatabaseSync(':memory:');

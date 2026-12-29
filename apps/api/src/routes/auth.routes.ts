@@ -7,8 +7,10 @@ import { isValidSessionAuthTime, signAccessToken } from '../lib/jwt';
 import prisma from '../lib/prisma';
 import { redis } from '../lib/redis';
 import { authenticate } from '../middleware/auth';
-import { validateBody, validateQuery } from '../middleware/validate';
+import { ACCOUNT_EXPORT_SECTIONS, exportAccountSection } from '../services/account-export.service';
+import { validateBody, validateParams, validateQuery } from '../middleware/validate';
 import { writeAuditLog } from '../services/audit.service';
+import { getSecurityActivity } from '../services/security-activity.service';
 import {
     cancelAccountDeletionRequest,
     createAccountDeletionRequest,
@@ -639,6 +641,23 @@ async function clearLoginAttempts(ip: string, email: string): Promise<void> {
 }
 
 export default async function authRoutes(fastify: FastifyInstance) {
+    const securityActivityQuery = z.object({
+        limit: z.coerce.number().int().min(1).max(100).default(25),
+        cursor: z.string().min(1).max(512).optional(),
+    });
+    fastify.get('/api/auth/security-activity', {
+        preHandler: [authenticate, validateQuery(securityActivityQuery)],
+    }, async (request, reply) => {
+        const { limit, cursor } = request.query as z.infer<typeof securityActivityQuery>;
+        try {
+            return reply.send(apiResponse(await getSecurityActivity(request.user.id, limit, cursor)));
+        } catch (error) {
+            if (error instanceof Error && error.message === 'Invalid audit cursor') {
+                return reply.code(400).send({ success: false, message: error.message });
+            }
+            throw error;
+        }
+    });
     fastify.post('/api/auth/logout', async (_request, reply) => {
         reply.clearCookie('zynclick_token', { path: '/' });
         return reply.send({ success: true });
@@ -1210,6 +1229,10 @@ export default async function authRoutes(fastify: FastifyInstance) {
             try {
                 const { id_token } = request.body as z.infer<typeof loginApiKeyFirebaseResetSchema>;
                 const decoded = await verifyFirebaseIdToken(id_token);
+                if (!isValidSessionAuthTime(decoded.auth_time)) {
+                    reply.status(401).send({ success: false, message: 'Please sign in again to continue.' });
+                    return;
+                }
                 const email = normalizeEmail(String(decoded.email || ''));
                 if (!email) {
                     reply.status(400).send({
@@ -1272,6 +1295,17 @@ export default async function authRoutes(fastify: FastifyInstance) {
             message:
                 'Recovery API key flow has been retired. Use email/password login and Firebase reset link.',
         });
+    });
+
+    fastify.get('/api/auth/data-export/:section', {
+        preHandler: [authenticate, validateParams(z.object({ section: z.enum(ACCOUNT_EXPORT_SECTIONS) })),
+            validateQuery(z.object({ limit: z.coerce.number().int().min(1).max(100).default(100),
+                after: z.string().min(1).max(128).optional() }).strict())],
+    }, async (request, reply) => {
+        const { section } = request.params as { section: typeof ACCOUNT_EXPORT_SECTIONS[number] };
+        const { limit, after } = request.query as { limit: number; after?: string };
+        const result = await exportAccountSection(request.user.id, section, limit, after);
+        return reply.header('Cache-Control', 'private, no-store').send(apiResponse(result));
     });
 
     fastify.get('/api/auth/me', { preHandler: [authenticate] }, async (request, reply) => {

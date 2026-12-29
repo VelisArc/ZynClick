@@ -1,6 +1,8 @@
 # ZynClick development
 
 See [API operations](docs/operations.md) for readiness, lifecycle maintenance and release checks.
+See [Campaign portfolio reporting](docs/campaign-portfolio.md) for reporting filters, pagination and export semantics.
+See [Support conversations](docs/support-conversations.md) for reply behavior and database release steps.
 
 For AWS deployment with the original UI and the Amplify-provided HTTPS URL, see [AWS Amplify setup](docs/aws-amplify-setup.md).
 
@@ -18,7 +20,7 @@ The runtime smoke test starts an isolated API process and checks health, logout 
 
 ## Local services
 
-Configure `DATABASE_URL`, `REDIS_URL`, `JWT_SECRET` and `COOKIE_SECRET` for the API. Generate the Prisma client with `npm run db:generate --workspace apps/api`. The API defaults to port 3000 and `npm run dev --workspace apps/web` starts the web workspace on port 3001. Run `npm run dev --workspace apps/api` separately. Set `API_INTERNAL_URL` before building the web app if the API is hosted elsewhere.
+Configure `DATABASE_URL`, `REDIS_URL`, `JWT_SECRET` and `COOKIE_SECRET` for the API. Generate the Prisma client with `npm run db:generate --workspace apps/api`. The API defaults to port 3000 and `npm run dev --workspace apps/web` starts the web workspace on port 3001. Run `npm run dev --workspace apps/api` separately. Set `API_UPSTREAM_URL` (or `API_INTERNAL_URL`) for the web app proxy to reach the API.
 
 The AI engine runs from `apps/api/ai-engine` with its `requirements.txt` installed. Run `uvicorn main:app --host 127.0.0.1 --port 8100` there. Set `BACKEND_BASE_URL` and `REDIS_URL` for its dependencies.
 
@@ -35,5 +37,7 @@ python -m grpc_tools.protoc -I apps/api/proto --python_out=apps/api/ai-engine --
 ```
 
 ## Operations
+
+For server-side conversion ingestion, reporting and support integrations, see the [TypeScript SDK](packages/sdk/README.md). Run its local API integration check with `npm run test:sdk:integration`.
 
 See [Operations](docs/operations.md) for readiness, lifecycle jobs, proxy configuration and analytics.

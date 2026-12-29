@@ -1,0 +1,17 @@
+services:
+  prometheus:
+    volumes:
+      - ./prometheus-alerting.yml:/etc/prometheus/prometheus.yml:ro
+
+  alertmanager:
+    image: prom/alertmanager:v0.28.1
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:9093:9093"
+    volumes:
+      - ./alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - ${ALERT_WEBHOOK_FILE:?Set ALERT_WEBHOOK_FILE to the webhook URL file}:/run/secrets/alert_webhook:ro
+      - alertmanager-data:/alertmanager
+
+volumes:
+  alertmanager-data:

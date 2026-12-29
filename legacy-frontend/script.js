@@ -658,7 +658,65 @@ function renderSettingsSupportTickets(items){
     :`Opened ${created}`;
   return `<article class="payment-method-card support-ticket-card"><div class="summary-status-row"><strong>${subject}</strong><div>${pill(status)} <span class="status-chip">${priority}</span></div></div><p class="subtle">Ticket ${ticketId} | Category ${category} | ${statusText}</p><p>${message}</p><div class="support-ticket-meta">${attachmentMeta}</div>${adminNote?`<div class="support-ticket-note"><strong>Admin note:</strong> ${esc(adminNote)}</div>`:''}</article>`;
  }).join('');
+ box.querySelectorAll('.support-ticket-card').forEach((card,index)=>{
+  const button=document.createElement('button');button.type='button';button.className='btn btn-light';
+  button.textContent='Open conversation';button.dataset.supportConversation=String(list[index].id);card.append(button);
+ });
 }
+function openSupportConversation(ticketId,trigger) {
+ const dialog=document.createElement('dialog');dialog.className='panel';
+ const heading=document.createElement('h2');heading.textContent='Support conversation';
+ const status=document.createElement('p');status.setAttribute('role','status');
+ const original=document.createElement('p');
+ const messages=document.createElement('div');
+ const older=document.createElement('button');older.type='button';older.textContent='Load older messages';older.hidden=true;
+ const form=document.createElement('form');
+ form.hidden=true;
+ const label=document.createElement('label');label.textContent='Reply';
+ const input=document.createElement('textarea');input.required=true;input.maxLength=4000;label.append(input);
+ const send=document.createElement('button');send.type='submit';send.textContent='Send reply';
+ const close=document.createElement('button');close.type='button';close.textContent='Close';
+ form.append(label,send);dialog.append(heading,status,original,messages,older,form,close);document.body.append(dialog);
+ let cursor=null,busy=false,ready=false,requestKey=null,requestBody=null;
+ const load=async(reset)=>{
+  if(busy)return;busy=true;older.disabled=true;send.disabled=true;status.textContent='Loading conversation…';
+  try{
+   const query=new URLSearchParams({limit:'20'});if(!reset&&cursor)query.set('cursor',cursor);
+   const data=extractData(await request('/api/support/tickets/'+encodeURIComponent(ticketId)+'/messages?'+query));
+   if(reset)messages.replaceChildren();
+   heading.textContent=data.ticket.subject;original.textContent='Original request: '+data.ticket.message;
+   ready=true;
+   form.hidden=data.ticket.status==='CLOSED';
+   const fragment=document.createDocumentFragment();
+   for(const entry of data.messages){
+    const item=document.createElement('article');item.className='payment-method-card';
+    const meta=document.createElement('small');meta.textContent=(entry.sender_role==='ADMIN'?'Support':entry.sender_role)+' · '+new Date(entry.created_at).toLocaleString();
+    const text=document.createElement('p');text.textContent=entry.body;item.append(meta,text);fragment.append(item);
+   }
+   if(reset)messages.append(fragment);else messages.append(fragment);
+   cursor=data.next_cursor;older.hidden=!cursor;status.textContent=messages.children.length?'Status: '+data.ticket.status:'No replies yet. Status: '+data.ticket.status;
+  }catch(error){status.textContent=errMsg(error);older.hidden=false;if(reset){ready=false;form.hidden=true;}}
+  finally{busy=false;older.disabled=false;send.disabled=!ready;}
+ };
+ older.addEventListener('click',()=>void load(!cursor));
+ form.addEventListener('submit',async event=>{
+  event.preventDefault();const body=input.value.trim();if(!body||busy)return;
+  if(requestBody!==body){requestBody=body;requestKey=crypto.randomUUID();}
+  busy=true;send.disabled=true;status.textContent='Sending reply…';
+  try{
+   await request('/api/support/tickets/'+encodeURIComponent(ticketId)+'/messages',{method:'POST',body:{body,request_key:requestKey}});
+   input.value='';requestKey=requestBody=null;busy=false;await load(true);
+  }catch(error){status.textContent=errMsg(error);}
+  finally{busy=false;send.disabled=false;}
+ });
+ close.addEventListener('click',()=>dialog.close());
+ dialog.addEventListener('close',()=>{dialog.remove();if(trigger?.isConnected)trigger.focus();},{once:true});
+ dialog.showModal();void load(true);
+}
+document.addEventListener('click',event=>{
+ const button=event.target instanceof Element?event.target.closest('[data-support-conversation]'):null;
+ if(button)openSupportConversation(button.dataset.supportConversation,button);
+});
 function setMessage(id,t,er){const el=document.getElementById(id);if(!el)return;el.textContent=t||'';el.style.color=er?'#8b0000':'#1f1f1f';}
 function currentApiBaseLabel(){
  const explicit=normalizeCandidate(ACTIVE_API_BASE);
@@ -1013,7 +1071,7 @@ function setActiveNav(){
  });
 }
 function workspaceNavigationGroups(role){
- const admin=role==='ADMIN';
+ const admin=normalizeRole(role)==='ADMIN';
  const inAdmin=admin&&page.startsWith('admin-');
  const items=inAdmin?[
   {href:'admin-dashboard.html',icon:'dashboard',label:'Overview'},
@@ -1705,7 +1763,7 @@ function ensureProfileMenuUI(){
  }
  toggle.setAttribute('aria-label',translateUi('profile_settings','Open profile menu'));
  toggle.innerHTML=DOMPurify.sanitize(`<span class="app-profile-avatar">${esc(currentUserInitials())}</span><span class="app-profile-meta"><strong>${esc(currentUserDisplayName())}</strong><small>${esc(currentUserShortRole())}</small></span>`);
- panel.innerHTML=DOMPurify.sanitize(`<div class="profile-panel-head"><div><strong>${esc(currentUserDisplayName())}</strong><p class="muted">${esc(currentUserShortRole())}</p></div><span class="profile-panel-badge">${esc(currentUserInitials())}</span></div><div class="profile-panel-language"><label for="profileLanguageSelect">${esc(translateUi('language','Language'))}</label><select id="profileLanguageSelect" class="profile-language-select">${buildLanguageOptionsMarkup(state.uiLanguage||getPreferredUiLanguage())}</select><p class="muted">${esc(translateUi('language_hint','Applies to workspace navigation, profile panels, and primary actions.'))}</p></div><div class="profile-panel-links"><a href="${esc(toAppPath('settings.html'))}" class="profile-panel-link">${esc(translateUi('profile_settings','Profile & Settings'))}</a><a href="${esc(toAppPath('settings.html#supportTicketSection'))}" class="profile-panel-link">${esc(translateUi('support_tickets','Support Tickets'))}</a><a href="${esc(toAppPath('security-activity.html'))}" class="profile-panel-link">${esc(translateUi('security_activity','Security Activity'))}</a><a href="${esc(toAppPath('help-feedback.html'))}" class="profile-panel-link">${esc(translateUi('help_center','Help Center'))}</a><a href="${esc(toAppPath('help-feedback.html#feedback'))}" class="profile-panel-link">${esc(translateUi('feedback','Feedback'))}</a><button id="profileLogoutBtn" class="profile-panel-link profile-panel-link-button" type="button">${esc(translateUi('logout','Logout'))}</button></div>`);
+ panel.innerHTML=DOMPurify.sanitize(`<div class="profile-panel-head"><div><strong>${esc(currentUserDisplayName())}</strong><p class="muted">${esc(currentUserShortRole())}</p></div><span class="profile-panel-badge">${esc(currentUserInitials())}</span></div><div class="profile-panel-language"><label for="profileLanguageSelect">${esc(translateUi('language','Language'))}</label><select id="profileLanguageSelect" class="profile-language-select">${buildLanguageOptionsMarkup(state.uiLanguage||getPreferredUiLanguage())}</select><p class="muted">${esc(translateUi('language_hint','Applies to workspace navigation, profile panels, and primary actions.'))}</p></div><div class="profile-panel-links"><a href="${esc(toAppPath('settings.html'))}" class="profile-panel-link">${esc(translateUi('profile_settings','Profile & Settings'))}</a><a href="${esc(toAppPath('settings.html#supportTicketSection'))}" class="profile-panel-link">${esc(translateUi('support_tickets','Support Tickets'))}</a><a href="${esc(toAppPath('workflows/security-activity.html'))}" class="profile-panel-link">${esc(translateUi('security_activity','Security Activity'))}</a><a href="${esc(toAppPath('help-feedback.html'))}" class="profile-panel-link">${esc(translateUi('help_center','Help Center'))}</a><a href="${esc(toAppPath('help-feedback.html#feedback'))}" class="profile-panel-link">${esc(translateUi('feedback','Feedback'))}</a><button id="profileLogoutBtn" class="profile-panel-link profile-panel-link-button" type="button">${esc(translateUi('logout','Logout'))}</button></div>`);
  if(panel.dataset.bound==='1')return;
  panel.dataset.bound='1';
  toggle.addEventListener('click',(event)=>{event.stopPropagation();openProfilePanel(panel.hidden);});
@@ -2226,7 +2284,133 @@ function bindCommonLayout(){
  scheduleNotificationCenterStart();
  document.getElementById('settingsLogoutBtn')?.addEventListener('click',()=>performUserLogout());
 }
-function bindWorkflowStaticPage(){bindCommonLayout();}
+function bindSecurityActivity(){
+ const items=document.getElementById('securityActivityItems');
+ const status=document.getElementById('securityActivityStatus');
+ const refresh=document.getElementById('securityActivityRefresh');
+ const more=document.getElementById('securityActivityMore');
+ if(!items||!status||!refresh||!more)return;
+ let cursor=null,busy=false;
+ const load=async(reset=false)=>{
+  if(busy)return;
+  busy=true;refresh.disabled=true;more.disabled=true;
+  if(reset){cursor=null;items.replaceChildren();more.hidden=true;}
+  status.textContent='Loading security events...';
+  try{
+   const params=new URLSearchParams({limit:'25'});if(cursor)params.set('cursor',cursor);
+   const data=extractData(await request('/api/auth/security-activity?'+params.toString()));
+   if(!Array.isArray(data?.items))throw new Error('Invalid security activity response.');
+   for(const event of data.items){
+    const card=document.createElement('article');card.className='insight-card';
+    const title=document.createElement('strong');title.textContent=String(event.label||'Security event');
+    const detail=document.createElement('p');detail.textContent=`${formatDate(event.created_at)} · ${event.severity==='warning'?'Review recommended':'Information'}`;
+    card.append(title,detail);items.append(card);
+   }
+   cursor=data.next_cursor||null;more.hidden=!cursor;
+   status.textContent=items.childElementCount?`Showing ${items.childElementCount} recorded event(s).`:'No recorded security events found.';
+  }catch(error){status.textContent=errMsg(error);more.hidden=!cursor;}
+  finally{busy=false;refresh.disabled=false;more.disabled=false;}
+ };
+ refresh.addEventListener('click',()=>void load(true));
+ more.addEventListener('click',()=>void load());
+ void load(true);
+}
+
+function bindDeliverySchedule(){
+ const form=document.getElementById('deliveryScheduleForm');
+ const select=document.getElementById('scheduleCampaign');
+ const timezone=document.getElementById('scheduleTimezone');
+ const windows=document.getElementById('scheduleWindows');
+ const add=document.getElementById('scheduleAddWindow');
+ const save=document.getElementById('scheduleSave');
+ const clear=document.getElementById('scheduleClear');
+ const more=document.getElementById('scheduleMoreCampaigns');
+ const status=document.getElementById('scheduleStatus');
+ const preview=document.getElementById('schedulePreview');
+ const previewDays=document.getElementById('schedulePreviewDays');
+ const previewPanel=document.getElementById('schedulePreviewPanel');
+ const previewSummary=document.getElementById('schedulePreviewSummary');
+ const previewWindows=document.getElementById('schedulePreviewWindows');
+ if(!form||!select||!timezone||!windows||!add||!save||!clear||!more||!status)return;
+ const days=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+ let page=0,busy=false;
+ const lock=(value)=>{busy=value;select.disabled=value;more.disabled=value;save.disabled=value||!select.value;clear.disabled=value||!select.value;if(preview)preview.disabled=value;};
+ const timeText=(minutes)=>`${String(Math.floor((minutes%1440)/60)).padStart(2,'0')}:${String(minutes%60).padStart(2,'0')}`;
+ const minutes=(value)=>{const [h,m]=value.split(':').map(Number);return h*60+m;};
+ const addWindow=(value={day:1,start:540,end:1020})=>{
+  if(windows.children.length>=28){status.textContent='A maximum of 28 windows is allowed.';return;}
+  const row=document.createElement('fieldset');row.className='action-row';
+  const legend=document.createElement('legend');legend.textContent='Delivery window';row.append(legend);
+  const day=document.createElement('select');day.dataset.windowDay='';day.setAttribute('aria-label','Weekday');
+  days.forEach((name,index)=>{const option=document.createElement('option');option.value=String(index+1);option.textContent=name;day.append(option);});day.value=String(value.day);
+  const start=document.createElement('input');start.type='time';start.required=true;start.dataset.windowStart='';start.setAttribute('aria-label','Start time');start.value=timeText(value.start);
+  const end=document.createElement('input');end.type='time';end.required=true;end.dataset.windowEnd='';end.setAttribute('aria-label','End time');end.value=timeText(value.end);
+  const remove=document.createElement('button');remove.type='button';remove.className='btn btn-light';remove.textContent='Remove';remove.addEventListener('click',()=>{row.remove();if(previewPanel)previewPanel.hidden=true;});
+  row.append(day,start,end,remove);windows.append(row);
+  if(previewPanel)previewPanel.hidden=true;
+ };
+ const loadCampaigns=async()=>{
+  if(busy)return;lock(true);
+  try{
+   const data=extractData(await request(`/api/campaigns?page=${page+1}&limit=100`));
+   if(!Array.isArray(data?.campaigns))throw new Error('Invalid campaign list.');
+   page++;for(const campaign of data.campaigns){const option=document.createElement('option');option.value=campaign.id;option.textContent=campaign.title;select.append(option);}
+   more.hidden=page*100>=Number(data.total||0);status.textContent=select.options.length>1?'Select a campaign to edit its schedule.':'No campaigns available.';
+  }catch(error){status.textContent=errMsg(error);more.hidden=false;}
+  finally{lock(false);}
+ };
+ select.addEventListener('change',async()=>{
+  if(busy)return;windows.replaceChildren();if(!select.value){lock(false);return;}lock(true);
+  try{
+   const data=extractData(await request(`/api/campaigns/${encodeURIComponent(select.value)}/delivery-schedule`));
+   timezone.value=data.schedule?.timezone||Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC';
+   (data.schedule?.windows||[{day:1,start:540,end:1020}]).forEach(addWindow);
+   status.textContent=data.invalid?'Stored schedule is invalid. Delivery is blocked until it is repaired.':data.schedule?'Schedule loaded.':'Delivery is currently unrestricted.';
+  }catch(error){status.textContent=errMsg(error);select.value='';}
+  finally{lock(false);}
+ });
+ add.addEventListener('click',()=>addWindow());more.addEventListener('click',()=>void loadCampaigns());
+ const readSchedule=()=>({timezone:timezone.value.trim(),windows:Array.from(windows.querySelectorAll('fieldset')).map(row=>{
+   const start=minutes(row.querySelector('[data-window-start]').value);
+   let end=minutes(row.querySelector('[data-window-end]').value);
+   if(end===0&&start===0)end=1440;
+   return {day:Number(row.querySelector('[data-window-day]').value),start,end};
+  })});
+ form.addEventListener('input',()=>{if(previewPanel)previewPanel.hidden=true;});
+ form.addEventListener('change',()=>{if(previewPanel)previewPanel.hidden=true;});
+ preview?.addEventListener('click',async()=>{
+  if(busy||!form.reportValidity())return;
+  const schedule=readSchedule();if(!schedule.windows.length){status.textContent='Add at least one window.';return;}
+  lock(true);try{
+   const result=extractData(await request('/api/campaigns/delivery-schedule/preview',{method:'POST',body:{schedule,days:Number(previewDays?.value||7)}}));
+   if(!previewPanel||!previewSummary||!previewWindows)return;
+   const format=new Intl.DateTimeFormat(undefined,{timeZone:result.timezone,year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',timeZoneName:'short'});
+   previewWindows.replaceChildren();
+   for(const interval of result.windows){const item=document.createElement('li');item.textContent=`${format.format(new Date(interval.start))} – ${format.format(new Date(interval.end))}`;item.title=`${interval.start} – ${interval.end}`;previewWindows.append(item);}
+   previewSummary.textContent=`${(result.eligible_minutes/60).toFixed(1)} eligible hours · ${result.timezone} · ${result.windows.length} window(s)`;
+   previewPanel.hidden=false;status.textContent='Preview generated for the unsaved schedule.';
+  }catch(error){status.textContent=errMsg(error);}finally{lock(false);}
+ });
+ form.addEventListener('submit',async(event)=>{
+  event.preventDefault();if(busy||!select.value)return;
+  const schedule=readSchedule();
+  if(!schedule.windows.length){status.textContent='Add at least one window.';return;}
+  lock(true);try{
+   await request(`/api/campaigns/${encodeURIComponent(select.value)}/delivery-schedule`,{method:'PUT',body:schedule});
+   status.textContent='Delivery schedule saved.';
+  }catch(error){status.textContent=errMsg(error);}finally{lock(false);}
+ });
+ clear.addEventListener('click',async()=>{
+  if(busy||!select.value||!window.confirm('Allow delivery at all times for this campaign?'))return;
+  lock(true);try{
+   await request(`/api/campaigns/${encodeURIComponent(select.value)}/delivery-schedule`,{method:'DELETE'});
+   status.textContent='Delivery is unrestricted.';
+  }catch(error){status.textContent=errMsg(error);}finally{lock(false);}
+ });
+ void loadCampaigns();
+}
+
+function bindWorkflowStaticPage(){bindCommonLayout();bindSecurityActivity();bindDeliverySchedule();}
 function bindHelpFeedbackPage(){
  bindCommonLayout();
  const form=document.getElementById('workspaceFeedbackForm');
@@ -2979,7 +3163,620 @@ function campaignPolicyReason(c){
  return '';
 }
 function getAdUnitsTableBody(){const explicit=document.getElementById('adUnitsTableBody');if(explicit)return explicit;const hasAdUnitControls=Boolean(document.getElementById('adUnitPlatformFilter')||document.getElementById('adUnitCategoryFilter')||document.getElementById('adUnitStatusFilter')||document.getElementById('loadAdUnitsBtn'));if(!hasAdUnitControls)return null;return document.getElementById('campaignsTableBody');}
-function renderAdUnits(){const body=getAdUnitsTableBody();if(!body)return;const platform=String(document.getElementById('adUnitPlatformFilter')?.value||'ALL');const cat=String(document.getElementById('adUnitCategoryFilter')?.value||'ALL');const st=String(document.getElementById('adUnitStatusFilter')?.value||'ALL');const list=state.adUnits.filter(x=>{const unitPlatform=normalizePlatform(x.platform||'WEB');const unitCategory=String(x.category||'GENERAL');const s=x.is_active?'ACTIVE':'INACTIVE';if(platform!=='ALL'&&unitPlatform!==platform)return false;if(cat!=='ALL'&&unitCategory!==cat)return false;if(st!=='ALL'&&s!==st)return false;return true;});if(!list.length){body.innerHTML=DOMPurify.sanitize('<tr><td colspan="12" class="empty">No ad units found.</td></tr>');annotateResponsiveTables();return;}body.innerHTML=DOMPurify.sanitize(list.map(x=>{const code=ensureHttpsSnippet(String(x.code_snippet||'').trim());const codeReady=Boolean(code);const slotLabel=String(x.placement||'default').trim()||'default';const ruleLabel=formatDeliveryRuleName(x);return `<tr><td>${esc(ruleLabel)}<div class="subtle">Live slot: ${esc(slotLabel)} | ${codeReady?'Secure ad code ready':'Ad code pending'}</div></td><td>${esc(normalizePlatform(x.platform||'WEB'))}</td><td>${esc(toCategoryLabel(x.category||'GENERAL'))}</td><td>${esc(x.placement||'-')}</td><td>${esc(x.size)}</td><td>${esc(x.ads_per_page||1)}</td><td>${esc(toCreativePreferenceLabel(x.creative_preference||'BOTH'))}</td><td>${esc(formatAdUnitWindow(x))}</td><td>${pill(x.is_active?'ACTIVE':'INACTIVE')}</td><td>${esc(x._count?.impressions||0)}</td><td>${esc(formatDate(x.created_at))}</td><td><button class="btn btn-light" type="button" data-action="copy-snippet" data-id="${esc(x.id)}"${codeReady?'':' disabled'}>${codeReady?'Copy Live Ad Code':'Code Pending'}</button></td></tr>`;}).join(''));annotateResponsiveTables();}
+function renderAdUnits(){const body=getAdUnitsTableBody();if(!body)return;const platform=String(document.getElementById('adUnitPlatformFilter')?.value||'ALL');const cat=String(document.getElementById('adUnitCategoryFilter')?.value||'ALL');const st=String(document.getElementById('adUnitStatusFilter')?.value||'ALL');const list=state.adUnits.filter(x=>{const unitPlatform=normalizePlatform(x.platform||'WEB');const unitCategory=String(x.category||'GENERAL');const s=x.is_active&&!x.publisher_paused?'ACTIVE':'INACTIVE';if(platform!=='ALL'&&unitPlatform!==platform)return false;if(cat!=='ALL'&&unitCategory!==cat)return false;if(st!=='ALL'&&s!==st)return false;return true;});if(!list.length){body.innerHTML=DOMPurify.sanitize('<tr><td colspan="12" class="empty">No ad units found.</td></tr>');annotateResponsiveTables();return;}body.innerHTML=DOMPurify.sanitize(list.map(x=>{const code=ensureHttpsSnippet(String(x.code_snippet||'').trim());const codeReady=Boolean(code);const slotLabel=String(x.placement||'default').trim()||'default';const ruleLabel=formatDeliveryRuleName(x);return `<tr><td>${esc(ruleLabel)}<div class="subtle">Live slot: ${esc(slotLabel)} | ${codeReady?'Secure ad code ready':'Ad code pending'}</div></td><td>${esc(normalizePlatform(x.platform||'WEB'))}</td><td>${esc(toCategoryLabel(x.category||'GENERAL'))}</td><td>${esc(x.placement||'-')}</td><td>${esc(x.size)}</td><td>${esc(x.ads_per_page||1)}</td><td>${esc(toCreativePreferenceLabel(x.creative_preference||'BOTH'))}</td><td>${esc(formatAdUnitWindow(x))}</td><td>${pill(x.is_active&&!x.publisher_paused?'ACTIVE':'INACTIVE')}</td><td>${esc(x._count?.impressions||0)}</td><td>${esc(formatDate(x.created_at))}</td><td><button class="btn btn-light" type="button" data-action="copy-snippet" data-id="${esc(x.id)}"${codeReady?'':' disabled'}>${codeReady?'Copy Live Ad Code':'Code Pending'}</button></td></tr>`;}).join(''));annotateResponsiveTables();}
+function ensureCampaignInsightsDialog(){
+ let dialog=document.getElementById('campaignInsightsDialog');
+ if(dialog instanceof HTMLDialogElement)return dialog;
+ dialog=document.createElement('dialog');
+ dialog.id='campaignInsightsDialog';
+ dialog.className='campaign-insights-dialog';
+ dialog.setAttribute('aria-labelledby','campaignInsightsTitle');
+ dialog.innerHTML=`<div class="campaign-insights-head">
+  <h2 id="campaignInsightsTitle">Delivery insights</h2>
+  <button type="button" class="btn btn-light" data-close>Close</button></div>
+  <label>Observation window <select data-days><option value="7">7 days</option>
+  <option value="30" selected>30 days</option><option value="90">90 days</option></select></label>
+  <div data-insights role="status" aria-live="polite"></div>
+  <details><summary>Campaign forecast planner</summary>
+  <form data-forecast class="campaign-forecast-form">
+   <label>Budget (INR)<input name="budget" type="number" min="0.01" max="1000000000000" step="0.01" required></label>
+   <label>Bid (INR)<input name="bid" type="number" min="0.01" max="1000000000000" step="0.01" required></label>
+   <label>Billing model<select name="billingModel"><option>CPM</option><option>CPC</option></select></label>
+   <label>Expected CTR (%)<input name="ctrPercent" type="number" min="0" max="100" step="0.01" required></label>
+   <label>Days<input name="days" type="number" min="1" max="365" step="1" required></label>
+   <label>Daily impression cap (optional)<input name="cap" type="number" min="1" max="2000000000" step="1"></label>
+   <button class="btn btn-light" type="submit">Calculate forecast</button>
+  </form><div data-forecast-result role="status" aria-live="polite"></div></details>`;
+ document.body.appendChild(dialog);
+ dialog.querySelector('[data-close]').addEventListener('click',()=>dialog.close());
+ dialog.querySelector('[data-days]').addEventListener('change',()=>loadCampaignInsights(dialog));
+ dialog.addEventListener('close',()=>{dialog.dataset.campaignId='';});
+ dialog.querySelector('[data-forecast]').addEventListener('submit',async(event)=>{
+  event.preventDefault();
+  const form=event.currentTarget;
+  const values=new FormData(form);
+  const result=dialog.querySelector('[data-forecast-result]');
+  const submit=form.querySelector('button[type="submit"]');
+  const body={budget:Number(values.get('budget')),bid:Number(values.get('bid')),
+   billingModel:String(values.get('billingModel')),ctrPercent:Number(values.get('ctrPercent')),days:Number(values.get('days'))};
+  if(values.get('cap'))body.dailyImpressionCap=Number(values.get('cap'));
+  const campaignId=dialog.dataset.campaignId;
+  result.textContent='Calculating forecast…';submit.disabled=true;
+  try{
+   const forecast=extractData(await request('/api/campaigns/forecast',{method:'POST',body}));
+   if(dialog.dataset.campaignId!==campaignId)return;
+   const count=(n)=>n===null?'Unknown':Number(n).toLocaleString();
+   result.textContent=`Estimated impressions: ${count(forecast.estimatedImpressions)} | Clicks: ${count(forecast.estimatedClicks)} | Spend: ${forecast.estimatedSpend===null?'Unknown':inr(forecast.estimatedSpend)} | Limit: ${forecast.limitingFactor.replaceAll('_',' ')}. Uses base CPM bid and supplied CTR. Auction and creative multipliers may change actual charges.`;
+  }catch(err){if(dialog.dataset.campaignId===campaignId)result.textContent=errMsg(err);}
+  finally{submit.disabled=false;}
+ });
+ return dialog;
+}
+async function loadCampaignInsights(dialog){
+ const id=dialog.dataset.campaignId;
+ if(!id)return;
+ const days=dialog.querySelector('[data-days]').value;
+ const output=dialog.querySelector('[data-insights]');
+ const generation=String((Number(dialog.dataset.generation)||0)+1);
+ dialog.dataset.generation=generation;
+ output.textContent='Loading delivery insights…';
+ try{
+  const data=extractData(await request(`/api/campaigns/${encodeURIComponent(id)}/insights?days=${encodeURIComponent(days)}`));
+  if(dialog.dataset.campaignId!==id||dialog.dataset.generation!==generation)return;
+  const add=(tag,text,parent=output)=>{const el=document.createElement(tag);el.textContent=text;parent.appendChild(el);return el;};
+  output.replaceChildren();
+  add('h3',data.title);
+  add('p',`Status: ${data.status} | Pacing: ${data.pacing.replaceAll('_',' ')} | Budget used: ${data.budgetUsedPercent}%`);
+  add('p',`Spent: ${inr(data.spent)} | Remaining: ${inr(data.remainingBudget)} | Expected spend: ${data.expectedSpend===null?'No fixed schedule':inr(data.expectedSpend)}`);
+  add('p',`Window impressions: ${Number(data.impressions).toLocaleString()} | Clicks: ${Number(data.clicks).toLocaleString()} | CTR: ${data.ctrPercent}%`);
+  add('p',`Average daily spend: ${inr(data.averageDailySpend)} across ${data.projectionBasis.completedUtcDays} completed UTC days. `+
+   (data.estimatedExhaustionAt?`Projected budget exhaustion: ${formatCompactDate(data.estimatedExhaustionAt)}.`:'No exhaustion projection available.'));
+  if(data.recommendations.length){add('h4','Recommendations');const list=add('ul','');data.recommendations.forEach((text)=>add('li',text,list));}
+  const details=add('details','');add('summary','Daily delivery (UTC)',details);
+  const table=add('table','',details);const head=add('thead','',table);const header=add('tr','',head);
+  ['Date','Impressions','Clicks','CTR'].forEach((text)=>add('th',text,header));
+  const body=add('tbody','',table);
+  [...data.daily].reverse().forEach((row)=>{const tr=add('tr','',body);
+   [row.date,row.impressions,row.clicks,`${row.ctr}%`].forEach((value)=>add('td',String(value),tr));});
+ }catch(err){
+  if(dialog.dataset.campaignId===id&&dialog.dataset.generation===generation)output.textContent=errMsg(err);
+ }
+}
+const campaignHistoryPanels = new WeakMap();
+const campaignDailySpendPanels = new WeakMap();
+function campaignDailySpendPanel(dialog) {
+ if(campaignDailySpendPanels.has(dialog))return campaignDailySpendPanels.get(dialog);
+ const panel=document.createElement('details');
+ panel.innerHTML='<summary>Daily spend limit</summary><p>Set a hard INR limit per UTC day. Billed impressions and clicks count toward the limit.</p><form class="form-stack"><label><input name="enabled" type="checkbox"> Enable daily limit</label><label>Daily limit (INR) <input name="limit" type="number" min="0.01" max="1000000000" step="0.01" required></label><button type="submit" class="btn btn-dark" disabled>Save daily limit</button></form><p role="status" aria-live="polite"></p>';
+ dialog.appendChild(panel);
+ const form=panel.querySelector('form'), save=form.querySelector('button'), status=panel.querySelector('[role="status"]');
+ let revision=0,loaded=false;
+ const sync=()=>{form.elements.limit.disabled=!form.elements.enabled.checked;};
+ form.elements.enabled.addEventListener('change',sync);
+ const load=async()=>{
+  const id=dialog.dataset.campaignId, version=++revision;
+  if(!id)return;
+  save.disabled=true;loaded=false;status.textContent='Loading daily spend…';
+  try{
+   const data=extractData(await request('/api/campaigns/'+encodeURIComponent(id)+'/daily-spend-limit'));
+   if(id!==dialog.dataset.campaignId||version!==revision)return;
+   form.elements.enabled.checked=data.limit!==null;form.elements.limit.value=data.limit===null?'':String(data.limit);sync();
+   loaded=true;save.disabled=false;
+   status.textContent=data.day+' UTC · Spent '+inr(data.spent)+' · Remaining '+(data.remaining===null?'Unlimited':inr(data.remaining));
+  }catch(error){if(id===dialog.dataset.campaignId&&version===revision)status.textContent=errMsg(error);}
+ };
+ panel.addEventListener('toggle',()=>{if(panel.open&&!loaded)void load();});
+ form.addEventListener('submit',async event=>{
+  event.preventDefault();
+  const id=dialog.dataset.campaignId;
+  if(!id||!loaded)return;
+  save.disabled=true;status.textContent='Saving daily limit…';
+  try{
+   await request('/api/campaigns/'+encodeURIComponent(id)+'/daily-spend-limit',{method:'PUT',
+    body:{limit:form.elements.enabled.checked?Number(form.elements.limit.value):null}});
+   if(id===dialog.dataset.campaignId)await load();
+  }catch(error){if(id===dialog.dataset.campaignId){status.textContent=errMsg(error);save.disabled=false;}}
+ });
+ const reset=()=>{revision++;loaded=false;panel.open=false;form.reset();sync();save.disabled=true;status.textContent='';};
+ const instance={reset};campaignDailySpendPanels.set(dialog,instance);return instance;
+}
+const campaignFrequencyPanels = new WeakMap();
+function campaignFrequencyPanel(dialog) {
+ if(campaignFrequencyPanels.has(dialog))return campaignFrequencyPanels.get(dialog);
+ const panel=document.createElement('details');
+ panel.innerHTML='<summary>Campaign frequency limit</summary><p>Limits served ads in a fixed window starting with the first permit. Enabled limits require consent, the selected identifier and the shared counter service.</p><form class="form-stack"><label><input name="enabled" type="checkbox"> Enable frequency limit</label><label>Maximum serves <input name="limit" type="number" min="1" max="1000" value="3" required></label><label>Window in seconds <input name="windowSeconds" type="number" min="60" max="2592000" value="86400" required></label><label>Identifier <select name="identity"><option value="VISITOR">Visitor</option><option value="NETWORK">Network user</option></select></label><label>Scope <select name="scope"><option value="CAMPAIGN">Campaign</option><option value="AD_UNIT">Ad unit</option></select></label><button type="submit" class="btn btn-dark" disabled>Save frequency limit</button></form><p role="status" aria-live="polite"></p>';
+ dialog.appendChild(panel);
+ const form=panel.querySelector('form'), save=form.querySelector('button'), status=panel.querySelector('[role="status"]');
+ let revision=0,loaded=false;
+ const sync=()=>{for(const name of ['limit','windowSeconds','identity','scope'])form.elements[name].disabled=!form.elements.enabled.checked;};
+ form.elements.enabled.addEventListener('change',sync);
+ panel.addEventListener('toggle',async()=>{
+  if(!panel.open||loaded)return;
+  const id=dialog.dataset.campaignId,version=++revision;
+  if(!id)return;
+  save.disabled=true;status.textContent='Loading frequency limit…';
+  try{
+   const data=extractData(await request('/api/campaigns/'+encodeURIComponent(id)+'/frequency-policy'));
+   if(id!==dialog.dataset.campaignId||version!==revision)return;
+   form.elements.enabled.checked=Boolean(data.policy);
+   if(data.policy)for(const name of ['limit','windowSeconds','identity','scope'])form.elements[name].value=String(data.policy[name]);
+   sync();loaded=true;save.disabled=false;
+   status.textContent=data.invalid?'Stored limit is invalid and delivery is blocked. Save a valid limit to recover.':'Frequency limit loaded.';
+  }catch(error){if(id===dialog.dataset.campaignId&&version===revision)status.textContent=errMsg(error);}
+ });
+ form.addEventListener('submit',async event=>{
+  event.preventDefault();
+  const id=dialog.dataset.campaignId,version=revision;
+  if(!id||!loaded)return;
+  const policy=form.elements.enabled.checked?{limit:Number(form.elements.limit.value),
+   windowSeconds:Number(form.elements.windowSeconds.value),identity:form.elements.identity.value,scope:form.elements.scope.value}:null;
+  save.disabled=true;status.textContent='Saving frequency limit…';
+  try{
+   await request('/api/campaigns/'+encodeURIComponent(id)+'/frequency-policy',{method:'PUT',body:{policy}});
+   if(id===dialog.dataset.campaignId&&version===revision)status.textContent='Frequency limit saved.';
+  }catch(error){if(id===dialog.dataset.campaignId&&version===revision)status.textContent=errMsg(error);}
+  finally{if(version===revision)save.disabled=!loaded;}
+ });
+ const reset=()=>{revision++;loaded=false;panel.open=false;form.reset();sync();save.disabled=true;status.textContent='';};
+ const instance={reset};campaignFrequencyPanels.set(dialog,instance);return instance;
+}
+const campaignDomainPanels = new WeakMap();
+function campaignDomainPanel(dialog) {
+ if(campaignDomainPanels.has(dialog))return campaignDomainPanels.get(dialog);
+ const panel=document.createElement('details');
+ panel.innerHTML='<summary>Inventory domain targeting</summary><p>Use registered publisher domains. Rules include subdomains and block rules take precedence. An empty allow list permits all unblocked domains.</p><form class="form-stack"><label>Allowed domains, one per line<textarea name="allow" rows="4" maxlength="50000"></textarea></label><label>Blocked domains, one per line<textarea name="block" rows="4" maxlength="50000"></textarea></label><button type="submit" class="btn btn-dark" disabled>Save domain rules</button></form><p role="status" aria-live="polite"></p>';
+ dialog.appendChild(panel);
+ const form=panel.querySelector('form'), save=form.querySelector('button'), status=panel.querySelector('[role="status"]');
+ let revision=0,loaded=false;
+ const load=async()=>{
+  const id=dialog.dataset.campaignId, version=++revision;
+  if(!id)return;
+  save.disabled=true;loaded=false;status.textContent='Loading domain rules…';
+  try{
+   const data=extractData(await request('/api/campaigns/'+encodeURIComponent(id)+'/inventory-domain-policy'));
+   if(id!==dialog.dataset.campaignId||version!==revision)return;
+   form.elements.allow.value=data.policy.allow.join('\n');
+   form.elements.block.value=data.policy.block.join('\n');
+   loaded=true;save.disabled=false;
+   status.textContent=data.invalid?'Stored rules are invalid and delivery is blocked. Save valid rules to recover.':'Domain rules loaded.';
+  }catch(error){if(id===dialog.dataset.campaignId&&version===revision)status.textContent=errMsg(error);}
+ };
+ panel.addEventListener('toggle',()=>{if(panel.open&&!loaded)void load();});
+ form.addEventListener('submit',async event=>{
+  event.preventDefault();
+  const id=dialog.dataset.campaignId, version=revision;
+  if(!id||!loaded)return;
+  const lines=value=>String(value).split(/[\n,]+/).map(x=>x.trim()).filter(Boolean);
+  save.disabled=true;status.textContent='Saving domain rules…';
+  try{
+   const data=extractData(await request('/api/campaigns/'+encodeURIComponent(id)+'/inventory-domain-policy',{
+    method:'PUT',body:{allow:lines(form.elements.allow.value),block:lines(form.elements.block.value)}
+   }));
+   if(id!==dialog.dataset.campaignId||version!==revision)return;
+   form.elements.allow.value=data.policy.allow.join('\n');form.elements.block.value=data.policy.block.join('\n');
+   status.textContent='Domain rules saved.';
+  }catch(error){if(id===dialog.dataset.campaignId&&version===revision)status.textContent=errMsg(error);}
+  finally{if(version===revision)save.disabled=!loaded;}
+ });
+ const reset=()=>{revision++;loaded=false;panel.open=false;form.reset();save.disabled=true;status.textContent='';};
+ const instance={reset};campaignDomainPanels.set(dialog,instance);return instance;
+}
+const campaignAttributionPanels = new WeakMap();
+function campaignAttributionPanel(dialog) {
+ if(campaignAttributionPanels.has(dialog))return campaignAttributionPanels.get(dialog);
+ const panel=document.createElement('details');
+ panel.innerHTML='<summary>Conversion attribution</summary><p>Reports use completed UTC days. Conversion value is recorded on receipt.</p><p data-report role="status" aria-live="polite"></p><button type="button" class="btn btn-light" data-tracking disabled>Loading tracking status</button><p data-tracking-status role="status"></p><button type="button" class="btn btn-light" data-conversions>View recent conversions</button><ul data-conversion-list></ul><button type="button" class="btn btn-light" data-more hidden>Load more</button>';
+ dialog.appendChild(panel);
+ const report=panel.querySelector('[data-report]'), tracking=panel.querySelector('[data-tracking]');
+ const status=panel.querySelector('[data-tracking-status]'), list=panel.querySelector('[data-conversion-list]');
+ const recent=panel.querySelector('[data-conversions]'), more=panel.querySelector('[data-more]');
+ const daily=document.createElement('details');
+ daily.innerHTML='<summary>Daily activity (UTC)</summary><div class="table-wrap"><table><thead><tr><th>Date</th><th>Impressions</th><th>Clicks</th><th>Conversions</th><th>Spend</th><th>Value</th></tr></thead><tbody></tbody></table></div>';
+ report.after(daily);
+ const dailyBody=daily.querySelector('tbody');
+ let revision=0,cursor=null,listing=0,enabled=false;
+ const load=async()=>{
+  const id=dialog.dataset.campaignId, version=++revision;
+  if(!id)return;
+  const days=dialog.querySelector('[data-days]').value;
+  report.textContent='Loading attribution…';tracking.disabled=true;dailyBody.replaceChildren();
+  try{
+   const data=extractData(await request('/api/campaigns/'+encodeURIComponent(id)+'/attribution-report?days='+encodeURIComponent(days)));
+   if(id!==dialog.dataset.campaignId||version!==revision)return;
+   enabled=Boolean(data.campaign.conversion_tracking_since);
+   tracking.textContent=enabled?'Disable conversion tracking':'Enable conversion tracking';tracking.disabled=false;
+   const t=data.totals;
+   report.textContent='Conversions: '+Number(t.conversions).toLocaleString()+' | Value: '+inr(t.valueMinor/100)+' | Spend: '+inr(t.spend)+' | ROAS: '+(t.roas===null?'Unavailable':t.roas+'x')+' | Cost per conversion: '+(t.costPerConversion===null?'Unavailable':inr(t.costPerConversion));
+   for(const row of [...data.daily].reverse()){
+    const tr=document.createElement('tr');
+    for(const value of [row.date,row.impressions,row.clicks,row.conversions,inr(row.spend),inr(row.valueMinor/100)]){
+     const td=document.createElement('td');td.textContent=String(value);tr.appendChild(td);
+    }
+    dailyBody.appendChild(tr);
+   }
+  }catch(error){if(id===dialog.dataset.campaignId&&version===revision)report.textContent=errMsg(error);}
+ };
+ const loadConversions=async(reset)=>{
+  const id=dialog.dataset.campaignId, version=++listing;
+  if(!id)return;
+  if(reset){cursor=null;list.replaceChildren();}
+  recent.disabled=true;more.disabled=true;status.textContent='Loading conversions…';
+  try{
+   const query=cursor?'?cursor='+encodeURIComponent(cursor):'';
+   const data=extractData(await request('/api/campaigns/'+encodeURIComponent(id)+'/conversions'+query));
+   if(id!==dialog.dataset.campaignId||version!==listing)return;
+   for(const item of data.items){
+    const li=document.createElement('li');
+    li.textContent=String(item.external_id)+' | '+inr(item.value_minor/100)+' | '+formatCompactDate(item.created_at);
+    list.appendChild(li);
+   }
+   cursor=data.next_cursor;more.hidden=!cursor;status.textContent=list.children.length+' conversions shown.';
+  }catch(error){if(id===dialog.dataset.campaignId&&version===listing)status.textContent=errMsg(error);}
+  finally{if(version===listing){recent.disabled=false;more.disabled=false;}}
+ };
+ tracking.addEventListener('click',async()=>{
+  const id=dialog.dataset.campaignId;
+  if(!id||!window.confirm((enabled?'Disable':'Enable')+' conversion tracking for this campaign?'))return;
+  tracking.disabled=true;status.textContent='Updating tracking…';
+  try{
+   await request('/api/campaigns/'+encodeURIComponent(id)+'/conversion-tracking',{method:'PATCH',body:{enabled:!enabled}});
+   if(id===dialog.dataset.campaignId){status.textContent='Tracking updated.';await load();}
+  }catch(error){if(id===dialog.dataset.campaignId){status.textContent=errMsg(error);tracking.disabled=false;}}
+ });
+ recent.addEventListener('click',()=>void loadConversions(true));
+ more.addEventListener('click',()=>{if(cursor)void loadConversions(false);});
+ panel.addEventListener('toggle',()=>{if(panel.open)void load();});
+ dialog.querySelector('[data-days]').addEventListener('change',()=>{if(panel.open)void load();});
+ const reset=()=>{
+  revision++;listing++;cursor=null;panel.open=false;daily.open=false;dailyBody.replaceChildren();list.replaceChildren();more.hidden=true;
+  report.textContent='';status.textContent='';tracking.disabled=true;recent.disabled=false;more.disabled=false;
+ };
+ const instance={reset};campaignAttributionPanels.set(dialog,instance);return instance;
+}
+function campaignReviewControl(dialog,campaign) {
+ let control=dialog.querySelector('[data-submit-review]');
+ if(!control){
+  control=document.createElement('div');control.dataset.submitReview='';
+  const button=document.createElement('button');button.type='button';button.className='btn btn-light';
+  button.textContent='Submit for review';
+  const message=document.createElement('p');message.setAttribute('role','status');
+  control.append(button,message);dialog.append(control);
+  button.addEventListener('click',async()=>{
+   const id=dialog.dataset.campaignId;
+   if(!id||!window.confirm('Submit this campaign for policy review?'))return;
+   button.disabled=true;message.textContent='Submitting…';
+   try{
+    const result=extractData(await request('/api/campaigns/'+encodeURIComponent(id)+'/submit-review',{method:'POST'}));
+    if(dialog.dataset.campaignId!==id)return;
+    message.textContent='Campaign status: '+result.status+'.';
+    if(result.status==='REJECTED'&&Array.isArray(result.policy_review?.reasons)){
+     message.textContent+=' '+result.policy_review.reasons.join(' ');
+    }
+    button.hidden=true;
+    if(dialog.open)dialog.addEventListener('close',()=>window.location.reload(),{once:true});
+    else window.location.reload();
+   }catch(error){message.textContent=errMsg(error);}
+   finally{button.disabled=false;}
+  });
+ }
+ const allowed=['DRAFT','REJECTED'].includes(campaign.status);
+ control.hidden=!allowed;
+ control.querySelector('button').hidden=false;
+ control.querySelector('[role="status"]').textContent='';
+}
+function campaignHistoryPanel(dialog) {
+ if(campaignHistoryPanels.has(dialog)) return campaignHistoryPanels.get(dialog);
+ const panel=document.createElement('details');
+ const summary=document.createElement('summary');summary.textContent='Recorded campaign activity';
+ const status=document.createElement('p');status.setAttribute('role','status');
+ const list=document.createElement('ul');
+ const more=document.createElement('button');more.type='button';more.className='btn btn-light';more.textContent='Load more';
+ panel.append(summary,status,list,more);dialog.append(panel);
+ let cursor=null, loaded=false, busy=false, revision=0;
+ const load=async()=>{
+  const id=dialog.dataset.campaignId;
+  if(!id||busy)return;
+  const current=revision;busy=true;more.disabled=true;status.textContent='Loading activity…';
+  try{
+   const query=new URLSearchParams({limit:'20'});
+   if(cursor)query.set('cursor',cursor);
+   const data=extractData(await request('/api/campaigns/'+encodeURIComponent(id)+'/history?'+query));
+   if(current!==revision||dialog.dataset.campaignId!==id)return;
+   for(const entry of data.rows){
+    const item=document.createElement('li');
+    item.textContent=new Date(entry.created_at).toLocaleString()+' · '+entry.action.replace(/[._]/g,' ')+
+      (entry.actor_role?' · '+entry.actor_role:'');
+    list.append(item);
+   }
+   loaded=true;cursor=data.next_cursor;more.hidden=!cursor;more.textContent='Load more';
+   status.textContent=list.children.length?'Recorded events through '+formatCompactDate(data.until)+'.':'No recorded activity.';
+  }catch(error){
+   if(current===revision){status.textContent=errMsg(error);more.hidden=false;more.textContent='Retry';}
+  }finally{if(current===revision){busy=false;more.disabled=false;}}
+ };
+ panel.addEventListener('toggle',()=>{if(panel.open&&!loaded)void load();});
+ more.addEventListener('click',()=>void load());
+ const reset=()=>{
+  revision++;cursor=null;loaded=false;busy=false;panel.open=false;list.replaceChildren();
+  status.textContent='';more.hidden=true;more.disabled=false;more.textContent='Load more';
+ };
+ const instance={reset};campaignHistoryPanels.set(dialog,instance);reset();return instance;
+}
+async function openCampaignInsights(id,trigger){
+ const campaign=state.campaigns.find((item)=>String(item.id)===String(id));
+ if(!campaign){toast('Campaign not found. Refresh and retry.');return;}
+ const dialog=ensureCampaignInsightsDialog();
+ dialog.dataset.campaignId=id;
+ campaignReviewControl(dialog,campaign);
+ campaignHistoryPanel(dialog).reset();
+ campaignDailySpendPanel(dialog).reset();
+ campaignFrequencyPanel(dialog).reset();
+ campaignDomainPanel(dialog).reset();
+ campaignAttributionPanel(dialog).reset();
+ dialog.querySelector('[data-days]').value='30';
+ const form=dialog.querySelector('[data-forecast]');
+ form.elements.budget.value=String(Math.max(0,Number(campaign.budget||0)-Number(campaign.spent||0)).toFixed(2));
+ form.elements.bid.value=String(campaign.bid_amount||'');
+ form.elements.billingModel.value=campaign.billing_model||'CPM';
+ form.elements.ctrPercent.value=String(campaign.expected_ctr??1);
+ form.elements.days.value='30';form.elements.cap.value=String(campaign.daily_impression_cap||'');
+ dialog.querySelector('[data-forecast-result]').textContent='';
+ dialog.querySelector('details').open=false;
+ if(!dialog.open)dialog.showModal();
+ dialog.addEventListener('close',()=>{if(trigger.isConnected)trigger.focus();},{once:true});
+ await loadCampaignInsights(dialog);
+}
+function mountAdminAuditSearch(){
+ if(!location.pathname.endsWith('/admin-dashboard.html'))return;
+ const main=document.querySelector('main');
+ if(!main)return;
+ const panel=document.createElement('section');
+ panel.className='panel';
+ panel.innerHTML='<details><summary>Audit log search</summary><form class="form-stack"><label>Action <input name="action" maxlength="120"></label><label>Entity type <input name="entityType" maxlength="80"></label><label>Actor ID <input name="actorId" maxlength="128"></label><label>From <input name="from" type="datetime-local"></label><label>To <input name="to" type="datetime-local"></label><button class="btn btn-dark" type="submit">Search audit log</button></form><p role="status" aria-live="polite"></p><div class="table-wrap"><table><thead><tr><th>Time</th><th>Action</th><th>Actor</th><th>Entity</th></tr></thead><tbody></tbody></table></div><button class="btn btn-light" type="button" data-next hidden>Load more</button></details>';
+ main.appendChild(panel);
+ const form=panel.querySelector('form'), body=panel.querySelector('tbody'), status=panel.querySelector('[role="status"]'), next=panel.querySelector('[data-next]');
+ let cursor=null, filters=new URLSearchParams(), busy=false;
+ const load=async(reset)=>{
+  if(busy)return;
+  if(reset){
+   filters=new URLSearchParams();
+   for(const [key,value] of new FormData(form)){
+    if(!String(value).trim())continue;
+    filters.set(key,['from','to'].includes(key)?new Date(String(value)).toISOString():String(value).trim());
+   }
+   cursor=null;body.replaceChildren();
+  }
+  const params=new URLSearchParams(filters);
+  if(cursor)params.set('cursor',cursor);
+  busy=true;next.disabled=true;status.textContent='Loading audit entries…';
+  try{
+   const data=extractData(await request('/api/admin/audit-logs?'+params.toString()));
+   if(!Array.isArray(data?.rows))throw new Error('Invalid audit response.');
+   for(const entry of data.rows){
+    const row=document.createElement('tr');
+    for(const value of [entry.created_at,entry.action,entry.actor_user_id||entry.actor_role||'System',[entry.entity_type,entry.entity_id].filter(Boolean).join(' / ')||'—']){
+     const cell=document.createElement('td');cell.textContent=String(value);row.appendChild(cell);
+    }
+    body.appendChild(row);
+   }
+   cursor=data.next_cursor;next.hidden=!cursor;
+   status.textContent=`${body.children.length} entries shown. Search through ${data.until}.`;
+  }catch(error){status.textContent=errMsg(error);}
+  finally{busy=false;next.disabled=false;}
+ };
+ form.addEventListener('submit',event=>{event.preventDefault();void load(true);});
+ next.addEventListener('click',()=>{if(cursor)void load(false);});
+}
+mountAdminAuditSearch();
+function mountTrafficQualityReview(){
+ if(!location.pathname.endsWith('/admin-dashboard.html'))return;
+ const main=document.querySelector('main');if(!main)return;
+ const panel=document.createElement('section');panel.className='panel';
+ panel.innerHTML='<details><summary>Traffic quality review</summary><p>Review repeated clicks and high click-through rates. Shared networks and measurement differences can produce these signals.</p><form class="form-stack"><label>Window <select name="days"><option value="1">24 hours</option><option value="3">3 days</option><option value="7">7 days</option></select></label><label>Campaign ID (optional) <input name="campaign" maxlength="128" pattern="[A-Za-z0-9_-]{8,128}"></label><label>Maximum rows <input name="limit" type="number" min="1" max="100" value="50" required></label><button class="btn btn-dark" type="submit">Run review</button><button class="btn btn-light" type="button" data-export disabled>Download CSV</button></form><p role="status" aria-live="polite"></p><div class="table-wrap"><table><thead><tr><th>Campaign</th><th>Impressions</th><th>Clicks</th><th>CTR</th><th>Repeated sources</th><th>Excess clicks</th><th>Signals</th></tr></thead><tbody></tbody></table></div></details>';
+ main.appendChild(panel);
+ const actionHeading=document.createElement('th');actionHeading.textContent='Review';
+ panel.querySelector('thead tr')?.append(actionHeading);
+ const form=panel.querySelector('form'), submit=form.querySelector('[type="submit"]'), download=form.querySelector('[data-export]');
+ const status=panel.querySelector('[role="status"]'), body=panel.querySelector('tbody');
+ let filters=null,busy=false;
+ const controls=()=>{submit.disabled=busy;download.disabled=busy||!filters;};
+ form.addEventListener('submit',async event=>{
+  event.preventDefault();if(busy)return;
+  const values=new FormData(form), params=new URLSearchParams({days:String(values.get('days')),limit:String(values.get('limit'))});
+  const campaign=String(values.get('campaign')||'').trim();if(campaign)params.set('campaignId',campaign);
+  busy=true;filters=null;controls();body.replaceChildren();status.textContent='Reviewing traffic…';
+  try{
+   const data=extractData(await request('/api/admin/traffic-quality?'+params));
+   for(const row of data.rows){
+    const tr=document.createElement('tr');
+    for(const value of [row.title+' ('+row.campaignId+')',row.impressions,row.clicks,row.ctrPercent==null?'—':row.ctrPercent+'%',row.repeatedSources,row.excessClicks,row.signals.join(', ')]){
+     const td=document.createElement('td');td.textContent=String(value);tr.appendChild(td);
+    }
+    const actionCell=document.createElement('td'), review=document.createElement('button');
+    review.type='button';review.className='btn btn-light';review.textContent='Review case';
+    review.addEventListener('click',()=>window.openTrafficReviewForCampaign?.(row.campaignId,Number(values.get('days')),review));
+    actionCell.append(review);tr.append(actionCell);
+    body.appendChild(tr);
+   }
+   filters=params;status.textContent=data.rows.length+' of '+data.totalFlagged+' flagged campaigns. Window '+data.period.start+' to '+data.period.endExclusive+'. Repeated source threshold '+data.thresholds.repeatedClicksPerSource+' clicks.';
+  }catch(error){status.textContent=errMsg(error);}
+  finally{busy=false;controls();}
+ });
+ download.addEventListener('click',async()=>{
+  if(busy||!filters)return;
+  busy=true;controls();status.textContent='Preparing current CSV…';
+  try{
+   const params=new URLSearchParams(filters);params.set('format','csv');
+   const csv=await request('/api/admin/traffic-quality?'+params);
+   if(typeof csv!=='string')throw new Error('Invalid CSV response.');
+   const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+   const link=document.createElement('a');link.href=url;link.download='traffic-quality.csv';link.click();
+   setTimeout(()=>URL.revokeObjectURL(url),1000);status.textContent='CSV downloaded using the selected filters.';
+  }catch(error){status.textContent=errMsg(error);}
+  finally{busy=false;controls();}
+ });
+}
+mountTrafficQualityReview();
+function mountModelEvaluation(){
+ if(!location.pathname.endsWith('/admin-dashboard.html'))return;
+ const main=document.querySelector('main');
+ if(!main)return;
+ const panel=document.createElement('section');
+ panel.className='panel';
+ panel.innerHTML='<details><summary>Offline model evaluation</summary><p>Upload a held-out JSON dataset with label, probability and optional baseline for each row.</p><form class="form-stack"><label>Dataset <input type="file" name="dataset" accept=".json,application/json" required></label><button class="btn btn-dark" type="submit">Evaluate dataset</button></form><p role="status" aria-live="polite"></p><pre></pre></details>';
+ main.appendChild(panel);
+ const form=panel.querySelector('form'), status=panel.querySelector('[role="status"]'), result=panel.querySelector('pre');
+ form.addEventListener('submit',async event=>{
+  event.preventDefault();
+  const file=form.elements.dataset.files?.[0];
+  if(!file)return;
+  if(file.size>2*1024*1024){status.textContent='Dataset must be at most 2 MB.';return;}
+  const button=form.querySelector('button');
+  button.disabled=true;result.textContent='';status.textContent='Evaluating…';
+  try{
+   const parsed=JSON.parse(await file.text());
+   const payload=Array.isArray(parsed)?{rows:parsed}:parsed;
+   const response=extractData(await request('/api/admin/ai/evaluate',{method:'POST',body:payload}));
+   if(!response?.candidate)throw new Error('Invalid evaluation response.');
+   const m=response.candidate;
+   const format=value=>value==null?'N/A':Number(value).toFixed(4);
+   status.textContent=`Samples ${m.samples} · AUC ${format(m.roc_auc)} · Brier ${format(m.brier)} · Log loss ${format(m.log_loss)} · ECE ${format(m.expected_calibration_error)}`;
+   if(response.paired_comparison)status.textContent+=` · ${String(response.paired_comparison.decision).replace(/_/g,' ')}: ${response.paired_comparison.reason}`;
+   if(Array.isArray(response.segments)&&response.segments.length)status.textContent+=` · ${response.segments.length} segment(s) evaluated`;
+   result.textContent=JSON.stringify(response,null,2);
+  }catch(error){status.textContent=errMsg(error);}
+  finally{button.disabled=false;}
+ });
+}
+mountModelEvaluation();
+function mountAccountExport(){
+ const button=document.getElementById('accountExportBtn');
+ if(!(button instanceof HTMLButtonElement))return;
+ const cancel=document.getElementById('accountExportCancel');
+ const status=document.getElementById('accountExportStatus');
+ const section=document.getElementById('accountExportSection');
+ let cancelled=false;
+ button.addEventListener('click',async()=>{
+  const names=['profile','campaigns','websites','ad_units','transactions','payment_methods','support_tickets','support_messages','conversions','conversion_keys','webhook_endpoints','webhook_deliveries','support_article_feedback','activity'];
+  const chosen=section.value==='all'?names:[section.value];
+  const data={exported_at:new Date().toISOString(),sections:{}};
+  cancelled=false;button.disabled=true;cancel.hidden=false;section.disabled=true;
+  let count=0;
+  try{
+   for(const name of chosen){
+    const rows=[];let cursor=null;const seen=new Set();
+    do{
+     if(cancelled)throw new Error('Export cancelled.');
+     const params=new URLSearchParams({limit:'100'});
+     if(cursor)params.set('after',cursor);
+     const page=extractData(await request('/api/auth/data-export/'+name+'?'+params.toString()));
+     if(!Array.isArray(page?.rows))throw new Error('Invalid export response.');
+     rows.push(...page.rows);count+=page.rows.length;
+     if(count>50000)throw new Error('Export exceeds 50,000 records. Select individual sections.');
+     status.textContent=`Preparing ${name.replaceAll('_',' ')} · ${count.toLocaleString()} records`;
+     cursor=page.next_cursor;
+     if(cursor&&seen.has(cursor))throw new Error('Export pagination stopped advancing.');
+     if(cursor)seen.add(cursor);
+    }while(cursor);
+    data.sections[name]=rows;
+   }
+   if(cancelled)throw new Error('Export cancelled.');
+   const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+   const link=document.createElement('a');link.href=url;link.download='zynclick-account-data.json';
+   document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+   status.textContent=`Downloaded ${count.toLocaleString()} records.`;
+  }catch(error){status.textContent=errMsg(error);}
+  finally{button.disabled=false;cancel.hidden=true;section.disabled=false;}
+ });
+ cancel.addEventListener('click',()=>{cancelled=true;status.textContent='Cancelling after the current request…';});
+}
+mountAccountExport();
+function mountPublisherUnitControls(){
+ const body=getAdUnitsTableBody();
+ if(!body)return;
+ const decorate=()=>{
+  for(const row of body.querySelectorAll('tr')){
+   const copy=row.querySelector('[data-action="copy-snippet"]');
+   if(!copy||row.querySelector('[data-unit-delivery]'))continue;
+   const unit=state.adUnits.find(item=>item.id===copy.dataset.id);
+   if(!unit||unit.is_archived||!unit.is_active)continue;
+   if(unit.publisher_paused&&row.children[8])row.children[8].textContent='PAUSED';
+   const button=document.createElement('button');
+   button.type='button';button.className='btn btn-light';
+   button.dataset.unitDelivery=unit.id;
+   button.textContent=unit.publisher_paused?'Resume delivery':'Pause delivery';
+   copy.parentElement.appendChild(button);
+  }
+ };
+ new MutationObserver(decorate).observe(body,{childList:true});
+ decorate();
+ body.addEventListener('click',async event=>{
+  const button=event.target instanceof Element?event.target.closest('[data-unit-delivery]'):null;
+  if(!(button instanceof HTMLButtonElement))return;
+  const unit=state.adUnits.find(item=>item.id===button.dataset.unitDelivery);
+  if(!unit)return;
+  button.disabled=true;
+  try{
+   await request('/api/publishers/ad-units/'+encodeURIComponent(unit.id)+'/delivery',
+    {method:'PATCH',body:{active:Boolean(unit.publisher_paused)}});
+   await loadAdUnits();renderAdUnits();
+   toast(unit.publisher_paused?'Delivery resumed.':'Delivery paused.');
+  }catch(error){toast(errMsg(error));}
+  finally{button.disabled=false;}
+ });
+}
+mountPublisherUnitControls();
+const selectedCampaignIds=new Set();
+function updateCampaignBulkStatus(message){
+ const status=document.getElementById('campaignBulkStatus');
+ if(status)status.textContent=message||`${selectedCampaignIds.size} selected.`;
+}
+function decorateCampaignSelection(){
+ document.querySelectorAll('#campaignsTableBody tr').forEach(row=>{
+  const id=row.querySelector('[data-action="campaign-insights"]')?.dataset.id;
+  const cell=row.querySelector('td');
+  if(!id||!cell)return;
+  const label=document.createElement('label');
+  const checkbox=document.createElement('input');
+  checkbox.type='checkbox';checkbox.dataset.campaignSelect=id;
+  checkbox.checked=selectedCampaignIds.has(id);
+  label.append(checkbox,document.createTextNode(' Select campaign'));
+  cell.prepend(label);
+ });
+}
+document.addEventListener('change',event=>{
+ const input=event.target;
+ if(!(input instanceof HTMLInputElement)||!input.dataset.campaignSelect)return;
+ const id=input.dataset.campaignSelect;
+ if(input.checked&&selectedCampaignIds.size>=25){input.checked=false;updateCampaignBulkStatus('Select at most 25 campaigns.');return;}
+ if(input.checked)selectedCampaignIds.add(id);else selectedCampaignIds.delete(id);
+ updateCampaignBulkStatus();
+});
+document.addEventListener('click',async event=>{
+ const button=event.target instanceof Element?event.target.closest('[data-bulk-command]'):null;
+ if(!(button instanceof HTMLButtonElement))return;
+ const command=button.dataset.bulkCommand;
+ const boxes=[...document.querySelectorAll('#campaignsTableBody input[data-campaign-select]')];
+ if(command==='select'){
+  for(const box of boxes){if(selectedCampaignIds.size>=25&&!selectedCampaignIds.has(box.dataset.campaignSelect))break;
+   selectedCampaignIds.add(box.dataset.campaignSelect);box.checked=true;}
+  updateCampaignBulkStatus(`${selectedCampaignIds.size} selected (maximum 25).`);return;
+ }
+ if(command==='clear'){selectedCampaignIds.clear();boxes.forEach(box=>{box.checked=false;});updateCampaignBulkStatus();return;}
+ if(!['PAUSED','ACTIVE'].includes(command)||!selectedCampaignIds.size)return;
+ if(!confirm(`${command==='PAUSED'?'Pause':'Resume'} ${selectedCampaignIds.size} selected campaigns?`))return;
+ const controls=[...document.querySelectorAll('#campaignBulkControls button')];
+ controls.forEach(control=>{control.disabled=true;});
+ try{
+  const data=extractData(await request('/api/campaigns/bulk-status',{method:'POST',body:{ids:[...selectedCampaignIds],status:command}}));
+  if(!Array.isArray(data?.results))throw new Error('Invalid bulk status response.');
+  for(const result of data.results)if(result.success)selectedCampaignIds.delete(result.id);
+  await loadCampaigns();renderCampaigns();
+  const failures=data.results.filter(result=>!result.success);
+  updateCampaignBulkStatus(`${data.succeeded} updated. ${failures.length} failed. ${failures.map(result=>result.message||result.id).join(' ')}`);
+ }catch(error){updateCampaignBulkStatus(errMsg(error));}
+ finally{controls.forEach(control=>{control.disabled=false;});}
+});
 /** Display the same pacing inputs used by the live auction. */
 function showCampaignPacing(snapshot){
  const dialog=document.createElement('dialog');
@@ -3093,10 +3890,14 @@ function renderCampaigns(){
   const variantLaunchBtn=['ACTIVE','PENDING','PAUSED','DRAFT'].includes(status)?`<button class="btn btn-light" type="button" data-action="launch-campaign-variants" data-id="${esc(c.id)}">Launch A/B Pack</button>`:'';
   const settleBtn=(status==='ACTIVE'||status==='PAUSED')&&remaining>0?`<button class="btn btn-light" type="button" data-action="stop-settle-campaign" data-id="${esc(c.id)}">Stop & Settle</button>`:'';
   const pacingBtn=`<button class="btn btn-light" type="button" data-action="campaign-pacing" data-id="${esc(c.id)}">Pacing</button>`;
-  const actionMarkup=[pacingBtn,variantPreviewBtn,variantLaunchBtn,settleBtn].filter(Boolean).join('');
+  const insightsBtn=`<button class="btn btn-light" type="button" data-action="campaign-insights" data-id="${esc(c.id)}">Delivery insights</button>`;
+  const preflightBtn=`<button class="btn btn-light" type="button" data-action="creative-preflight" data-id="${esc(c.id)}">Creative preflight</button>`;
+  const comparisonBtn=c?.creative_payload?.variant_group_id?`<button class="btn btn-light" type="button" data-action="variant-comparison" data-id="${esc(c.id)}">Compare variants</button>`:'';
+  const actionMarkup=[pacingBtn,insightsBtn,preflightBtn,comparisonBtn,variantPreviewBtn,variantLaunchBtn,settleBtn].filter(Boolean).join('');
   const emptyActions=!actionMarkup?'<span class="subtle">No actions</span>':'';
   return `<tr><td>${esc(c.title)}<div class="subtle">${esc(creativeMeta.formatLabel)} | Access: ${esc(creativeMeta.accessLabel)} | ${esc(c.ad_size||creativeMeta.size||'-')}</div></td><td>${esc(normalizePlatform(c.platform||'WEB'))}</td><td>${esc(toCategoryLabel(c.category||'GENERAL'))}</td><td>${inr(budget)}</td><td>${inr(spent)}</td><td>${inr(remaining)}</td><td>${esc(impressions.toLocaleString())}</td><td>${pill(c.status||'DRAFT')}${note?`<div class="subtle campaign-status-note">${esc(note)}</div>`:''}</td><td>${esc(campaignDateRange(c))}</td><td><div class="action-row">${actionMarkup}${emptyActions}</div></td></tr>`;
  }).join('');
+ decorateCampaignSelection();
  annotateResponsiveTables();
 }
 
@@ -6899,6 +7700,18 @@ document.getElementById('loadCampaignsBtn')?.addEventListener('click',async()=>{
    toast('Campaign resumed.');
    return;
    }
+   if(action==='campaign-insights'){
+    await openCampaignInsights(id,button);
+    return;
+   }
+   if(action==='creative-preflight'){
+    await window.openCreativePreflight(id,button);
+    return;
+   }
+   if(action==='variant-comparison'){
+    await window.openCreativeVariantComparison(id,button);
+    return;
+   }
    if(action==='preview-campaign-variants'){
     await previewCampaignVariantPack(id);
     return;
@@ -7341,11 +8154,77 @@ function bindPublisherUnitReport(){
  reset();
 }
 
+function renderReportDiagnostics(diagnostics,isAdvertiser){
+ const hint=document.getElementById('reportDiagnosticsHint');
+ const panel=document.getElementById('reportDiagnostics');
+ if(!hint||!panel)return;
+ panel.replaceChildren();
+ if(diagnostics?.status!=='ready'){
+  hint.textContent='At least four consecutive completed UTC days are needed for a comparison.';
+  return;
+ }
+ hint.textContent=`Compares ${diagnostics.window_days} completed UTC days from ${diagnostics.previous_start} with ${diagnostics.current_start} through ${diagnostics.current_end}. Applies to the full date range.`;
+ const labels={traffic:'Impressions',ctr:'Click-through rate',value:isAdvertiser?'Spend':'Publisher revenue'};
+ const insights=Array.isArray(diagnostics.insights)?diagnostics.insights:[];
+ if(!insights.length){const message=document.createElement('p');message.className='muted';message.textContent='No changes detected under the current thresholds.';panel.append(message);}
+ for(const insight of insights){
+  if(!Object.prototype.hasOwnProperty.call(labels,insight.metric)||!Number.isFinite(insight.change_percent))continue;
+  const card=document.createElement('article');card.className='insight-card';
+  const title=document.createElement('strong');title.textContent=`${labels[insight.metric]} ${insight.change_percent>0?'+':''}${insight.change_percent.toFixed(1)}%`;
+  const detail=document.createElement('p');detail.textContent=[insight.explanation,insight.recommendation].filter(Boolean).join(' ');
+  card.append(title,detail);panel.append(card);
+ }
+}
+
 function bindReportsPage(){
  bindCommonLayout();
  bindPublisherUnitReport();
  const currentRole=normalizeRole(state.user?.role);
+ if(currentRole==='PUBLISHER')window.ZynPublisherInventoryReport?.activate();
  const isAdvertiserReport=currentRole==='ADVERTISER';
+ const portfolioButton=document.getElementById('exportPortfolioBtn');
+ const portfolioStatus=document.getElementById('portfolioExportStatus');
+ if(portfolioButton&&isAdvertiserReport){
+  portfolioButton.hidden=false;
+  portfolioButton.addEventListener('click',async()=>{
+   const days=Number(document.getElementById('dateRangeSelect')?.value||30);
+   const columns=['id','title','status','billing_model','budget','spent','impressions','clicks','billed','ctr_percent','ecpm'];
+   const headings=['campaign_id','title','status','billing_model','budget','lifetime_spent','impressions','clicks','period_billed','ctr_percent','ecpm'];
+   const cell=value=>{
+    let text=String(value??'');
+    if(typeof value==='string'&&/^[\s]*[=+@\-\t\r]/.test(text))text="'"+text;
+    return '"'+text.replaceAll('"','""')+'"';
+   };
+   const lines=[headings.map(cell).join(',')];
+   const seen=new Set();
+   let cursor=null,asOf=null,count=0;
+   portfolioButton.disabled=true;
+   try{
+    do{
+     const params=new URLSearchParams({days:String(days),limit:'100'});
+     if(cursor)params.set('after',cursor);
+     if(asOf)params.set('as_of',asOf);
+     const report=extractData(await request('/api/analytics/portfolio?'+params.toString()));
+     if(!report||!Array.isArray(report.rows)||!report.period?.end)throw new Error('Invalid portfolio response.');
+     asOf=asOf||report.period.end;
+     for(const row of report.rows)lines.push(columns.map(key=>cell(row[key])).join(','));
+     count+=report.rows.length;
+     if(portfolioStatus)portfolioStatus.textContent=`Preparing export (${count.toLocaleString()} campaigns)…`;
+     cursor=report.next_cursor;
+     if(cursor&&seen.has(cursor))throw new Error('Portfolio pagination stopped advancing.');
+     if(cursor)seen.add(cursor);
+     if(count>=10000&&cursor)throw new Error('Export exceeds 10,000 campaigns. Use the paginated portfolio API.');
+    }while(cursor);
+    const url=URL.createObjectURL(new Blob([lines.join('\r\n')+'\r\n'],{type:'text/csv;charset=utf-8'}));
+    const link=document.createElement('a');
+    link.href=url;link.download='campaign-portfolio.csv';document.body.appendChild(link);link.click();link.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+    if(portfolioStatus)portfolioStatus.textContent=`Exported ${count.toLocaleString()} campaigns.`;
+   }catch(error){
+    if(portfolioStatus)portfolioStatus.textContent=error instanceof Error?error.message:'Portfolio export failed.';
+   }finally{portfolioButton.disabled=false;}
+  });
+ }
  const valueLabel=isAdvertiserReport?'Cost':'Revenue';
  const dateRangeSelect=document.getElementById('dateRangeSelect');
  const reportSortSelect=document.getElementById('reportSortSelect');
@@ -7485,6 +8364,7 @@ function bindReportsPage(){
    }
    if(!report&&lastError)throw lastError;
    state.report=report&&typeof report==='object'?report:{period_days:days,summary:{impressions:0,clicks:0,ctr:0,ecpm:0,revenue:0},daily:[]};
+   renderReportDiagnostics(state.report.diagnostics,isAdvertiserReport);
    if(!Array.isArray(state.report?.daily))state.report.daily=[];
    if(!state.report.summary||typeof state.report.summary!=='object')state.report.summary={impressions:0,clicks:0,ctr:0,ecpm:0,revenue:0};
    applyFiltersAndRender();
@@ -7834,6 +8714,9 @@ function renderAdminSupportTickets(items){
   const category=esc(String(item.category||'GENERAL').replace(/_/g,' '));
   const status=String(item.status||'OPEN').toUpperCase();
   const priority=String(item.priority||'MEDIUM').toUpperCase();
+  const slaLabels={overdue:'Overdue',due_soon:'Due soon',on_track:'On track',resolved_late:'Resolved late',resolved_on_time:'Resolved on time',unknown:'SLA unknown'};
+  const slaLabel=esc(slaLabels[item.sla?.state]||'SLA unknown');
+  const slaDue=item.sla?.due_at?esc(formatDate(item.sla.due_at)):'';
   const created=formatDate(item.created_at);
   const updated=formatDate(item.updated_at);
   const reviewedBy=String(item.reviewed_by?.name||item.reviewed_by?.email||'').trim();
@@ -7842,7 +8725,7 @@ function renderAdminSupportTickets(items){
   const attachmentCell=attachmentUrl?`<a href="${esc(attachmentUrl)}" target="_blank" rel="noopener">${attachmentName}</a><div class="subtle">${esc(String(item.attachment_kind||'FILE'))} | ${esc(formatFileSize(item.attachment_size))}</div>`:'<span class="subtle">No file</span>';
   const userId=String(item.user?.id||'').trim();
   const viewProfileBtn=userId?`<button class="btn btn-light" type="button" data-action="view-user-profile" data-user-id="${esc(userId)}">View Profile</button>`:'';
-  return `<tr><td><input type="checkbox" data-ticket-select data-id="${id}" aria-label="Select ticket ${id}"></td><td><strong>${subject}</strong><div class="subtle">${category} | ${esc(created)}</div><div class="subtle">${esc(String(item.message||'').trim().slice(0,180)||'-')}</div></td><td>${esc(item.user?.name||'-')}<div class="subtle">${esc(item.user?.email||'-')}</div><div class="subtle">${esc(item.user?.role||'-')}</div></td><td>${pill(status)}<div class="subtle">${priority}</div>${item.due_at?`<div class="subtle">Due: ${esc(formatDate(item.due_at))}</div>`:''}</td><td>${attachmentCell}</td><td>${esc(updated)}${reviewedBy?`<div class="subtle">By ${esc(reviewedBy)}</div>`:''}</td><td><div class="action-column ticket-admin-actions"><select data-ticket-status data-id="${id}">${supportTicketStatusOptions(status)}</select><select data-ticket-priority data-id="${id}">${supportTicketPriorityOptions(priority)}</select><input type="text" data-ticket-note data-id="${id}" maxlength="2000" placeholder="Admin note" value="${esc(item.admin_note||'')}"><div class="action-row">${viewProfileBtn}<button class="btn btn-dark" type="button" data-action="save-support-ticket" data-id="${id}" data-updated-at="${esc(item.updated_at||'')}">Save</button><button class="btn btn-light danger-outline" type="button" data-action="delete-support-ticket" data-id="${id}">Delete</button></div></div></td></tr>`;
+  return `<tr><td><input type="checkbox" data-ticket-select data-id="${id}" aria-label="Select ticket ${id}"></td><td><strong>${subject}</strong><div class="subtle">${category} | ${esc(created)}</div><div class="subtle">${esc(String(item.message||'').trim().slice(0,180)||'-')}</div></td><td>${esc(item.user?.name||'-')}<div class="subtle">${esc(item.user?.email||'-')}</div><div class="subtle">${esc(item.user?.role||'-')}</div></td><td>${pill(status)}<div class="subtle">${priority}</div><div class="subtle">${slaLabel}${slaDue?` · ${slaDue}`:''}</div></td><td>${attachmentCell}</td><td>${esc(updated)}${reviewedBy?`<div class="subtle">By ${esc(reviewedBy)}</div>`:''}</td><td><div class="action-column ticket-admin-actions"><select data-ticket-status data-id="${id}">${supportTicketStatusOptions(status)}</select><select data-ticket-priority data-id="${id}">${supportTicketPriorityOptions(priority)}</select><input type="text" data-ticket-note data-id="${id}" maxlength="2000" placeholder="Admin note" value="${esc(item.admin_note||'')}"><div class="action-row">${viewProfileBtn}<button class="btn btn-dark" type="button" data-action="save-support-ticket" data-id="${id}" data-updated-at="${esc(item.updated_at||'')}">Save</button><button class="btn btn-light danger-outline" type="button" data-action="delete-support-ticket" data-id="${id}">Delete</button></div></div></td></tr>`;
  }).join('');
  annotateResponsiveTables();
 }
@@ -7916,7 +8799,38 @@ function renderAdminAccountDeletionRequests(items){
  annotateResponsiveTables();
 }
 
+function bindMaintenancePanel(){
+ const panel=document.getElementById('maintenanceJobs');
+ const status=document.getElementById('maintenanceStatus');
+ if(!panel||!status)return;
+ const names={pending_deposits:'Pending deposits',elapsed_campaigns:'Elapsed campaigns',upload_assets:'Upload cleanup'};
+ const load=async()=>{
+  try{
+   const jobs=extractData(await request('/api/admin/maintenance'));
+   panel.replaceChildren();
+   for(const [key,label] of Object.entries(names)){
+    const job=jobs?.[key];if(!job)continue;
+    const card=document.createElement('article');card.className='insight-card';
+    const title=document.createElement('strong');title.textContent=label;
+    const detail=document.createElement('p');detail.textContent=`${job.running?'Running':job.last_outcome} · ${job.coordination} · Last success: ${job.last_success_at||'Never'} · Failures: ${job.consecutive_failures} · Lease skips: ${job.lease_skips}`;
+    const button=document.createElement('button');button.type='button';button.className='btn btn-light';button.textContent='Run job';button.disabled=job.running;
+    button.addEventListener('click',async()=>{
+     if(!window.confirm(`Request ${label} maintenance now?`))return;
+     button.disabled=true;
+     try{await request(`/api/admin/maintenance/${encodeURIComponent(key)}/run`,{method:'POST'});status.textContent='Run requested. Refresh to see the latest result.';await load();}
+     catch(error){status.textContent=errMsg(error);button.disabled=false;}
+    });
+    card.append(title,detail,button);panel.append(card);
+   }
+   status.textContent='Status reflects this API instance. Refresh to view the latest result.';
+  }catch(error){status.textContent=errMsg(error);}
+ };
+ document.getElementById('maintenanceRefresh')?.addEventListener('click',load);
+ void load();
+}
+
 function bindAdminDashboard(){
+ bindMaintenancePanel();
  bindCommonLayout();
  const refreshBtn=document.getElementById('adminRefreshBtn');
  const calibrateBtn=document.getElementById('adminOptimizerCalibrateBtn');
@@ -8565,6 +9479,8 @@ function bindAdminSupportTicketsPage(){
  const statusFilter=document.getElementById('adminSupportTicketsStatus');
  const priorityFilter=document.getElementById('adminSupportTicketsPriority');
  const attachmentFilter=document.getElementById('adminSupportTicketsAttachment');
+ const slaFilter=document.getElementById('adminSupportTicketsSla');
+ const slaSummary=document.getElementById('adminSupportSlaSummary');
  const bulkDeleteBtn=document.getElementById('adminSupportTicketsBulkDeleteBtn');
  const selectAll=document.getElementById('adminSupportTicketsSelectAll');
  const body=document.getElementById('adminSupportTicketsBody');
@@ -8619,11 +9535,13 @@ function bindAdminSupportTicketsPage(){
   const status=adminSelectValue(statusFilter,'ALL');
   const priority=adminSelectValue(priorityFilter,'ALL');
   const attachment=adminSelectValue(attachmentFilter,'ALL');
+  const sla=adminSelectValue(slaFilter,'ALL');
   const search=String(searchInput instanceof HTMLInputElement?searchInput.value:'').trim();
   if(status!=='ALL')parts.push(`status=${encodeURIComponent(status)}`);
   if(priority!=='ALL')parts.push(`priority=${encodeURIComponent(priority)}`);
   if(attachment==='WITH_FILE')parts.push('has_attachment=true');
   if(attachment==='NO_FILE')parts.push('has_attachment=false');
+  if(sla!=='ALL')parts.push(`sla=${encodeURIComponent(sla)}`);
   if(search)parts.push(`search=${encodeURIComponent(search)}`);
   return `/api/admin/support-tickets?${parts.join('&')}`;
  };
@@ -8638,9 +9556,20 @@ function bindAdminSupportTicketsPage(){
    if(triageFirst instanceof HTMLButtonElement)triageFirst.style.display=triageMode&&triageCursor?"":"none";
    void loadHealth();
    latestItems=Array.isArray(data.tickets)?data.tickets:[];
+   if(slaSummary instanceof HTMLElement&&data.sla_summary){
+    const counts=data.sla_summary;
+    slaSummary.textContent=`All active tickets · Overdue: ${counts.overdue} · Due soon: ${counts.due_soon} · On track: ${counts.on_track}`;
+   }
    const visibleIdSet=new Set(latestItems.map((item)=>String(item?.id||'').trim()).filter(Boolean));
    Array.from(selectedIds).forEach((id)=>{if(!visibleIdSet.has(id))selectedIds.delete(id);});
    renderAdminSupportTickets(latestItems);
+   body.querySelectorAll('tr').forEach(row=>{
+    const id=row.querySelector('[data-ticket-select]')?.dataset.id;
+    const actions=row.querySelector('.ticket-admin-actions .action-row');
+    if(!id||!actions)return;
+    const button=document.createElement('button');button.type='button';button.className='btn btn-light';
+    button.textContent='Conversation';button.dataset.supportConversation=id;actions.prepend(button);
+   });
    applySelectedRows();
    if(statusText instanceof HTMLElement)statusText.textContent=`Last sync: ${new Date().toLocaleTimeString()} | Showing ${latestItems.length} of ${Number(data.total||latestItems.length).toLocaleString()} tickets`;
   }catch(err){
@@ -8668,6 +9597,7 @@ function bindAdminSupportTicketsPage(){
  statusFilter?.addEventListener('change',()=>{load(false).catch(()=>{});});
  priorityFilter?.addEventListener('change',()=>{triageCursor=null;load(false).catch(()=>{});});
  attachmentFilter?.addEventListener('change',()=>{load(false).catch(()=>{});});
+ slaFilter?.addEventListener('change',()=>{load(false).catch(()=>{});});
  selectAll?.addEventListener('change',()=>{
   const visibleIds=latestItems.map((item)=>String(item?.id||'').trim()).filter(Boolean);
   if(selectAll instanceof HTMLInputElement&&selectAll.checked)visibleIds.forEach((id)=>selectedIds.add(id));

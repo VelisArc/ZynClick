@@ -1,0 +1,37 @@
+groups:
+  - name: zynclick-api
+    rules:
+      - alert: ZynClickApiScrapeDown
+        expr: up{job="zynclick-api"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "ZynClick API scrape failed for {{ $labels.instance }}"
+          description: "Check API availability, network access and the metrics bearer token."
+      - alert: ZynClickApiTargetMissing
+        expr: absent(up{job="zynclick-api"})
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "No ZynClick API scrape targets are configured"
+      - alert: ZynClickApiHighErrorRate
+        expr: >-
+          (sum by (instance) (rate(zynclick_http_requests_total{job="zynclick-api",status="5xx"}[5m]))
+          / clamp_min(sum by (instance) (rate(zynclick_http_requests_total{job="zynclick-api"}[5m])), 0.000001) > 0.05)
+          and on (instance) (sum by (instance) (rate(zynclick_http_requests_total{job="zynclick-api"}[5m])) >= 0.0167)
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "ZynClick API server error rate exceeds 5% on {{ $labels.instance }}"
+      - alert: ZynClickApiHighLatency
+        expr: >-
+          (histogram_quantile(0.95, sum by (instance, le) (rate(zynclick_http_request_duration_seconds_bucket{job="zynclick-api"}[5m]))) > 1)
+          and on (instance) (sum by (instance) (rate(zynclick_http_requests_total{job="zynclick-api"}[5m])) >= 0.0167)
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "ZynClick API p95 latency exceeds one second on {{ $labels.instance }}"

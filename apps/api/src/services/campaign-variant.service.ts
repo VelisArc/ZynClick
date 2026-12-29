@@ -8,6 +8,8 @@ import {
 } from '@prisma/client';
 import { CreativeMode, detectCreativeMode } from '../constants/campaign';
 import prisma from '../lib/prisma';
+import { inventoryDomainPolicySchema } from '../lib/inventory-domain-policy';
+import { parseCampaignFrequencyPolicy } from '../lib/campaign-frequency-policy';
 import { createCampaign } from './campaign.service';
 
 const ELIGIBLE_SOURCE_STATUSES = [
@@ -49,6 +51,9 @@ type VariantSourceCampaign = {
     end_date: Date | null;
     expected_ctr: number | null;
     daily_impression_cap: number | null;
+    inventory_domain_policy: string | null;
+    frequency_policy: string | null;
+    daily_spend_limit: number | null;
     schedule_mode: CampaignScheduleMode;
     status: CampaignStatus;
 };
@@ -260,6 +265,9 @@ async function getOwnedCampaign(advertiserId: string, campaignId: string): Promi
             end_date: true,
             expected_ctr: true,
             daily_impression_cap: true,
+            inventory_domain_policy: true,
+            frequency_policy: true,
+            daily_spend_limit: true,
             schedule_mode: true,
             status: true,
         },
@@ -319,6 +327,10 @@ export async function launchCampaignCreativeVariantPack(
     }
 
     const created = [];
+    // A corrupt restriction must prevent cloning instead of creating an unrestricted campaign.
+    const domainPolicy = campaign.inventory_domain_policy === null ? undefined
+        : inventoryDomainPolicySchema.parse(JSON.parse(campaign.inventory_domain_policy));
+    const frequencyPolicy = parseCampaignFrequencyPolicy(campaign.frequency_policy) ?? undefined;
     const creativeMode = detectCreativeMode(campaign.target_url);
     for (const variant of preview.variants) {
         const result = await createCampaign(advertiserId, {
@@ -340,6 +352,9 @@ export async function launchCampaignCreativeVariantPack(
             end_date: campaign.end_date || undefined,
             expected_ctr: campaign.expected_ctr || undefined,
             daily_impression_cap: campaign.daily_impression_cap || undefined,
+            inventory_domain_policy: domainPolicy,
+            frequency_policy: frequencyPolicy,
+            daily_spend_limit: campaign.daily_spend_limit ?? undefined,
             schedule_mode: campaign.schedule_mode,
             total_amount: preview.recommended_budget_each,
             accept_ad_policy: true,

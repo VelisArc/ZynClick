@@ -9,6 +9,7 @@
     <title>ZynClick Network | Campaign Studio</title>
     <script src="/app-shell-boot.js?v=20260314r14"></script>
     <link rel="stylesheet" href="/styles.css?v=20260318r70">
+    <link rel="stylesheet" href="/experience.css">
   <meta name="theme-color" content="#ffffff">
   <link rel="icon" href="/zynclick-mark.png?v=20260314r17" type="image/png">
   <link rel="apple-touch-icon" href="/zynclick-mark.png?v=20260314r17">
@@ -387,6 +388,14 @@
                         <p class="muted">Checking current spendable campaign balance...</p>
                     </div>
                     <p id="campaignFundingNote" class="muted">Campaign listing reserves spend from wallet and ad credit immediately after submission.</p>
+                    <div class="campaign-builder-summary" aria-label="Campaign delivery forecast">
+                        <h4>Delivery forecast</h4>
+                        <label>Forecast horizon in days
+                            <input id="campaignForecastDays" type="number" min="1" max="365" step="1" value="30">
+                        </label>
+                        <button id="campaignForecastBtn" type="button" class="btn btn-light">Estimate delivery</button>
+                        <p id="campaignForecastResult" class="muted" role="status" aria-live="polite">Enter a budget, bid and expected CTR to estimate delivery.</p>
+                    </div>
                     <label>Pricing Model
                         <select name="billing_model" required>
                             <option value="CPM">CPM (charge per 1000 impressions)</option>
@@ -442,6 +451,32 @@
             <div class="panel-head">
                 <h3>Campaign List</h3>
                 <button id="loadCampaignsBtn" class="btn btn-light" type="button">Refresh List</button>
+            </div>
+            <div class="campaign-builder-summary" id="campaignBulkControls">
+                <p>Select up to 25 campaigns for a bulk status change.</p>
+                <button class="btn btn-light" type="button" data-bulk-command="select">Select visible</button>
+                <button class="btn btn-light" type="button" data-bulk-command="clear">Clear selection</button>
+                <button class="btn btn-light" type="button" data-bulk-command="PAUSED">Pause selected</button>
+                <button class="btn btn-light" type="button" data-bulk-command="ACTIVE">Resume selected</button>
+                <p id="campaignBulkStatus" role="status" aria-live="polite">0 selected.</p>
+                <details id="bulkSchedulePanel">
+                    <summary>Bulk delivery schedule</summary>
+                    <form id="bulkScheduleForm" class="form-stack">
+                        <label>Timezone <input id="bulkScheduleZone" required maxlength="80" placeholder="Asia/Kolkata"></label>
+                        <label><input id="bulkScheduleRemove" type="checkbox"> Remove weekly restrictions</label>
+                        <fieldset id="bulkScheduleDays"><legend>Weekdays</legend></fieldset>
+                        <label><input id="bulkScheduleAllDay" type="checkbox"> All day</label>
+                        <label>Start time <input id="bulkScheduleStart" type="time" value="09:00" required></label>
+                        <label>End time <input id="bulkScheduleEnd" type="time" value="17:00" required></label>
+                        <button class="btn btn-light" type="submit">Preview selected campaigns</button>
+                    </form>
+                    <p id="bulkScheduleMessage" class="muted" role="status" aria-live="polite"></p>
+                    <div id="bulkScheduleResults"></div>
+                    <div class="action-row">
+                        <button id="bulkScheduleApply" class="btn btn-dark" type="button" disabled>Apply preview</button>
+                        <button id="bulkScheduleUndo" class="btn btn-light" type="button" disabled>Undo last change</button>
+                    </div>
+                </details>
             </div>
             <div class="summary-grid">
                 <article class="summary-card">
@@ -506,11 +541,200 @@
                 </table>
             </div>
         </section>
+        <section id="campaignAlerts" class="panel" aria-labelledby="campaignAlertsHeading">
+            <h2 id="campaignAlertsHeading">Campaign alerts</h2>
+            <p class="muted">Monitor budget utilization, click-through rate and delivery using daily alerts.</p>
+            <label>Campaign <select id="alertCampaign"><option value="">Select a campaign</option></select></label>
+            <button id="alertMoreCampaigns" class="btn btn-light" type="button" hidden>More campaigns</button>
+            <form id="alertRuleForm" class="form-stack">
+                <label>Rule <select id="alertKind">
+                    <option value="BUDGET_PERCENT">Budget utilization</option>
+                    <option value="CTR_BELOW">Low click-through rate</option>
+                    <option value="NO_IMPRESSIONS">No impressions</option>
+                </select></label>
+                <label>Threshold (%) <input id="alertThreshold" type="number" min="0" max="100" step="0.01" value="80"></label>
+                <label>Completed UTC days <input id="alertDays" type="number" min="1" max="7" value="1" required></label>
+                <label>Minimum impressions for CTR <input id="alertMinimum" type="number" min="1" max="1000000" value="100" required></label>
+                <label><input id="alertEnabled" type="checkbox" checked> Enable rule</label>
+                <button class="btn btn-dark" type="submit">Save rule</button>
+            </form>
+            <p id="alertStatus" class="muted" role="status" aria-live="polite"></p>
+            <h3>Alert inbox</h3>
+            <button id="alertRefresh" class="btn btn-light" type="button">Refresh alerts</button>
+            <div id="alertInbox"></div>
+            <button id="alertMore" class="btn btn-light" type="button" hidden>More alerts</button>
+        </section>
+        <section id="conversionAttribution" class="panel" aria-labelledby="conversionHeading">
+            <h2 id="conversionHeading">Conversion attribution</h2>
+            <p class="muted">Opt in per campaign to pass a click ID to your landing page and record conversions from your server.</p>
+            <label>Campaign <select id="conversionCampaign"><option value="">Select a campaign</option></select></label>
+            <div class="action-row">
+                <button id="conversionMore" class="btn btn-light" type="button" hidden>More campaigns</button>
+                <button id="conversionEnable" class="btn btn-dark" type="button" disabled>Enable tracking</button>
+                <button id="conversionDisable" class="btn btn-light" type="button" disabled>Disable tracking</button>
+                <button id="conversionRefresh" class="btn btn-light" type="button" disabled>Refresh report</button>
+            </div>
+            <p id="conversionStatus" class="muted" role="status" aria-live="polite"></p>
+            <p id="conversionSummary" class="muted"></p>
+            <div class="table-wrap"><table>
+                <thead><tr><th scope="col">External ID</th><th scope="col">Click ID</th><th scope="col">Value</th><th scope="col">Recorded</th></tr></thead>
+                <tbody id="conversionRows"></tbody>
+            </table></div>
+            <div class="action-row">
+                <button id="conversionPrevious" class="btn btn-light" type="button" disabled>Previous</button>
+                <button id="conversionNext" class="btn btn-light" type="button" disabled>Next</button>
+            </div>
+            <p class="muted">Send the landing page's <code>zyn_click_id</code> to your server. Submit it with a unique order or event ID to <code>POST /api/conversions</code>. Values are in INR paise. Attribution lasts 30 days.</p>
+            <details>
+                <summary>Server integration keys</summary>
+                <p class="muted">Keys can submit conversions for your campaigns. Store each key securely when it is shown. Expired keys can be revoked to free a slot.</p>
+                <form id="conversionKeyForm" class="action-row">
+                    <label>Key name <input id="conversionKeyName" required maxlength="80" autocomplete="off"></label>
+                    <label>Expires in days <input id="conversionKeyDays" type="number" min="1" max="365" value="90" required></label>
+                    <button class="btn btn-dark" type="submit">Create key</button>
+                </form>
+                <div id="conversionKeySecretPanel" hidden>
+                    <label>New key, shown once <input id="conversionKeySecret" readonly autocomplete="off" spellcheck="false"></label>
+                    <button id="conversionKeyDismiss" class="btn btn-light" type="button">Hide key</button>
+                </div>
+                <p id="conversionKeyStatus" role="status" aria-live="polite"></p>
+                <ul id="conversionKeyList"></ul>
+            </details>
+            <details id="conversionImport">
+                <summary>Import conversions from CSV</summary>
+                <p class="muted">Use columns campaignId, clickId, externalId, valueMinor. Values are integer INR paise. Up to 10,000 rows and 2 MB per file.</p>
+                <label>Conversion CSV <input id="conversionImportFile" type="file" accept=".csv,text/csv"></label>
+                <div class="action-row">
+                    <button id="conversionImportStart" class="btn btn-dark" type="button" disabled>Import validated rows</button>
+                    <button id="conversionImportStop" class="btn btn-light" type="button" disabled>Stop after current batch</button>
+                    <button id="conversionImportDownload" class="btn btn-light" type="button" disabled>Download reconciliation JSON</button>
+                </div>
+                <p id="conversionImportStatus" role="status" aria-live="polite"></p>
+                <progress id="conversionImportProgress" value="0" max="1" aria-label="Import progress"></progress>
+                <div class="table-wrap"><table>
+                    <thead><tr><th>Row</th><th>Campaign</th><th>External ID</th><th>Result</th></tr></thead>
+                    <tbody id="conversionImportRows"></tbody>
+                </table></div>
+            </details>
+            <details id="conversionWebhook">
+                <summary>Conversion webhooks</summary>
+                <p class="muted">Send signed conversion events to a public HTTPS endpoint. Delivery retries run in the background.</p>
+                <form id="webhookForm" class="form-stack">
+                    <label>Endpoint URL <input id="webhookUrl" type="url" maxlength="2048" required placeholder="https://example.com/webhooks/zyn"></label>
+                    <label><input id="webhookEnabled" type="checkbox"> Enable delivery</label>
+                    <button class="btn btn-dark" type="submit">Save endpoint</button>
+                </form>
+                <div class="action-row">
+                    <button id="webhookTest" class="btn btn-light" type="button" disabled>Send test</button>
+                    <button id="webhookRotate" class="btn btn-light" type="button" disabled>Rotate secret</button>
+                    <button id="webhookRefresh" class="btn btn-light" type="button" disabled>Refresh deliveries</button>
+                    <button id="webhookNext" class="btn btn-light" type="button" disabled>Older deliveries</button>
+                </div>
+                <div id="webhookSecretPanel" hidden>
+                    <label>Signing secret, shown once <input id="webhookSecret" readonly autocomplete="off" spellcheck="false"></label>
+                    <button id="webhookHideSecret" class="btn btn-light" type="button">Hide secret</button>
+                </div>
+                <p id="webhookStatus" role="status" aria-live="polite"></p>
+                <div class="table-wrap"><table>
+                    <thead><tr><th>Delivery</th><th>Status</th><th>Attempts</th><th>Action</th></tr></thead>
+                    <tbody id="webhookRows"></tbody>
+                </table></div>
+            </details>
+            <h3>Conversion performance</h3>
+            <p class="muted">Results are grouped by click date in UTC. Recent clicks may receive conversions for up to 30 days.</p>
+            <div class="action-row">
+                <label>Period <select id="conversionDays"><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option></select></label>
+                <button id="conversionPerformanceLoad" class="btn btn-light" type="button" disabled>Load performance</button>
+                <button id="conversionExport" class="btn btn-light" type="button" disabled>Export CSV</button>
+            </div>
+            <p id="conversionPerformanceStatus" class="muted" role="status" aria-live="polite"></p>
+            <p id="conversionPerformanceSummary" class="muted"></p>
+            <div class="table-wrap"><table>
+                <thead><tr><th scope="col">UTC date</th><th scope="col">Impressions</th><th scope="col">Clicks</th><th scope="col">Conversions</th><th scope="col">Spend</th><th scope="col">Value</th><th scope="col">ROAS</th></tr></thead>
+                <tbody id="conversionPerformanceRows"></tbody>
+            </table></div>
+        </section>
+        <section id="conversionWebhook" class="panel" aria-labelledby="webhookHeading">
+            <h2 id="webhookHeading">Conversion webhooks</h2>
+            <p class="muted">Receive signed conversion notifications at your HTTPS endpoint. Delivery is retried automatically.</p>
+            <form id="webhookForm" class="form-stack">
+                <label>Endpoint URL <input id="webhookUrl" type="url" maxlength="2048" required placeholder="https://example.com/webhooks/zynclick"></label>
+                <label><input id="webhookEnabled" type="checkbox" checked> Enable delivery</label>
+                <button class="btn btn-dark" type="submit">Save endpoint</button>
+            </form>
+            <div class="action-row">
+                <button id="webhookTest" class="btn btn-light" type="button" disabled>Send test</button>
+                <button id="webhookRotate" class="btn btn-light" type="button" disabled>Rotate secret</button>
+                <button id="webhookRefresh" class="btn btn-light" type="button" disabled>Refresh deliveries</button>
+            </div>
+            <p id="webhookStatus" class="muted" role="status" aria-live="polite"></p>
+            <div id="webhookSecretBox" hidden>
+                <p>Save this signing secret securely. It is shown only once.</p>
+                <input id="webhookSecret" readonly aria-label="New signing secret" autocomplete="off">
+                <button id="webhookHideSecret" class="btn btn-light" type="button">Hide secret</button>
+            </div>
+            <div class="table-wrap"><table>
+                <thead><tr><th scope="col">Created</th><th scope="col">Delivery</th><th scope="col">Status</th><th scope="col">Attempts</th><th scope="col">Action</th></tr></thead>
+                <tbody id="webhookRows"></tbody>
+            </table></div>
+            <button id="webhookNext" class="btn btn-light" type="button" disabled>More deliveries</button>
+        </section>
+        <section id="campaignPortfolio" class="panel" aria-labelledby="portfolioHeading">
+            <h2 id="portfolioHeading">Campaign portfolio performance</h2>
+            <p class="muted">Compare period delivery and billed spend across your campaigns.</p>
+            <label>Reporting period
+                <select id="portfolioDays">
+                    <option value="7">Last 7 days</option>
+                    <option value="30" selected>Last 30 days</option>
+                    <option value="90">Last 90 days</option>
+                    <option value="365">Last 365 days</option>
+                </select>
+            </label>
+            <label>Campaign status
+                <select id="portfolioFilterStatus">
+                    <option value="">All statuses</option>
+                    <option value="DRAFT">Draft</option><option value="PENDING">Pending</option>
+                    <option value="ACTIVE">Active</option><option value="PAUSED">Paused</option>
+                    <option value="COMPLETED">Completed</option><option value="REJECTED">Rejected</option>
+                </select>
+            </label>
+            <label>Billing model
+                <select id="portfolioBilling">
+                    <option value="">All models</option><option value="CPM">CPM</option><option value="CPC">CPC</option>
+                </select>
+            </label>
+            <button id="portfolioLoad" class="btn btn-light" type="button">Load portfolio</button>
+            <button id="portfolioExport" class="btn btn-light" type="button" disabled>Export all CSV</button>
+            <button id="portfolioCancelExport" class="btn btn-light" type="button" hidden>Cancel export</button>
+            <button id="portfolioPause" class="btn btn-light" type="button" disabled hidden>Pause selected</button>
+            <button id="portfolioResume" class="btn btn-light" type="button" disabled hidden>Resume selected</button>
+            <span id="portfolioSelection" class="muted" aria-live="polite"></span>
+            <p id="portfolioStatus" class="muted" role="status" aria-live="polite"></p>
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th id="portfolioSelectHeading" hidden>Select</th><th>Campaign</th><th>Status</th><th>Impressions</th><th>Clicks</th><th>CTR</th><th>Period spend</th><th>eCPM</th></tr></thead>
+                    <tbody id="portfolioRows"></tbody>
+                </table>
+            </div>
+            <button id="portfolioPrevious" class="btn btn-light" type="button" disabled>Previous</button>
+            <button id="portfolioNext" class="btn btn-light" type="button" disabled>Next</button>
+        </section>
     </main>
 
     <script src="/app-config.js?v=20260314r14"></script>
     <script src="/assets/vendor/purify.min.js"></script>
-    <script src="/script.js?v=20260318r75"></script>
+    <script src="/script.js?v=20260318r76"></script>
+    <script src="/creative-preflight.js?v=1"></script>
+    <script src="/creative-variant-comparison.js?v=1"></script>
+    <script src="/campaign-forecast.js?v=1"></script>
+    <script src="/campaign-portfolio.js?v=1"></script>
+    <script src="/bulk-delivery-schedule.js?v=1"></script>
+    <script src="/campaign-alerts.js?v=1"></script>
+    <script src="/conversion-attribution.js?v=2"></script>
+    <script src="/conversion-webhooks.js?v=1"></script>
+    <script src="/conversion-keys.js?v=1"></script>
+    <script src="/conversion-csv.js?v=1"></script>
+    <script src="/conversion-import.js?v=1"></script>
 </body>
 
 </html>

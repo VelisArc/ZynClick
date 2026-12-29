@@ -51,6 +51,11 @@ import {
     SupportTicketConflictError, SupportTicketNotFoundError,
 } from '../services/support-ticket.service';
 import { writeAuditLog } from '../services/audit.service';
+import { SLA_FILTERS } from '../services/support-sla.service';
+import { searchAuditLogs } from '../services/audit-search.service';
+import { evaluateModel } from '../services/model-evaluation.service';
+import { getTrafficQualityReport, trafficQualityCsv } from '../services/traffic-quality.service';
+import { getPlatformMaintenanceDiagnostics, MAINTENANCE_JOBS, triggerPlatformLifecycleMaintenance } from '../services/platform-maintenance.service';
 import { apiResponse, getClientIP } from '../utils/helpers';
 import { idParamSchema, paginationQuerySchema } from '../utils/validation';
 
@@ -115,6 +120,7 @@ const accountDeletionDecisionSchema = z.object({
 });
 
 const supportTicketListQuerySchema = paginationQuerySchema.extend({
+    sla: z.enum(SLA_FILTERS).optional(),
     status: z.nativeEnum(SupportTicketStatus).optional(),
     priority: z.nativeEnum(SupportTicketPriority).optional(),
     has_attachment: z
@@ -145,6 +151,7 @@ const ipParamSchema = z.object({
     ip: z.string().ip('Invalid IP address'),
 });
 
+let trafficReportRunning = false;
 export default async function adminRoutes(fastify: FastifyInstance) {
     fastify.get('/api/admin/operations/payouts', { preHandler: [requireAdmin] }, async (_request, reply) => {
         reply.header('Cache-Control', 'no-store');
@@ -177,6 +184,72 @@ export default async function adminRoutes(fastify: FastifyInstance) {
             throw error;
         }
     });
+    const trafficQuery = z.object({
+        days: z.coerce.number().int().min(1).max(7).default(1),
+        limit: z.coerce.number().int().min(1).max(100).default(50),
+        campaignId: z.string().trim().regex(/^[A-Za-z0-9_-]{8,128}$/).optional(),
+        format: z.enum(['json', 'csv']).default('json'),
+    }).strict();
+    fastify.get('/api/admin/traffic-quality', {
+        preHandler: [requireAdmin, validateQuery(trafficQuery)],
+    }, async (request, reply) => {
+        if (trafficReportRunning) return reply.code(429).send({ success: false, message: 'Traffic report is already running' });
+        const { days, limit, campaignId, format } = request.query as z.infer<typeof trafficQuery>;
+        trafficReportRunning = true;
+        try {
+            const report = await getTrafficQualityReport(days, limit, campaignId);
+            reply.header('Cache-Control', 'private, no-store');
+            if (format === 'csv') return reply.type('text/csv; charset=utf-8')
+                .header('Content-Disposition', 'attachment; filename="traffic-quality.csv"').send(trafficQualityCsv(report));
+            return reply.send(apiResponse(report));
+        } catch (error) {
+            request.log.warn({ err: error }, 'Traffic quality report unavailable');
+            return reply.code(503).send({ success: false, message: 'Traffic quality report unavailable' });
+        } finally {
+            trafficReportRunning = false;
+        }
+    });
+    const evaluationSchema = z.object({
+        rows: z.array(z.object({ label: z.union([z.literal(0), z.literal(1)]),
+            probability: z.number().finite().min(0).max(1),
+            segment: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_. -]{0,63}$/).nullable().optional(),
+            baseline: z.number().finite().min(0).max(1).nullable().optional() }).strict()).min(1).max(10000),
+        bins: z.number().int().min(2).max(50).default(10),
+        threshold: z.number().finite().min(0).max(1).default(0.5),
+    }).strict();
+    fastify.post('/api/admin/ai/evaluate', {
+        preHandler: [requireAdmin, validateBody(evaluationSchema)],
+    }, async (request, reply) => {
+        const input = request.body as z.infer<typeof evaluationSchema>;
+        try {
+            const result = await evaluateModel(input);
+            return reply.header('Cache-Control', 'no-store').send(apiResponse(result));
+        } catch (error) {
+            const message = error instanceof Error ? error.message : '';
+            if (message === 'Invalid evaluation dataset') return reply.code(400).send({ success: false, message });
+            request.log.warn({ err: error }, 'Model evaluation unavailable');
+            return reply.code(503).send({ success: false, message: 'AI evaluation service unavailable' });
+        }
+    });
+    const auditSearchQuery = z.object({
+        limit: z.coerce.number().int().min(1).max(100).default(50),
+        cursor: z.string().min(1).max(512).optional(),
+        action: z.string().trim().min(1).max(120).optional(),
+        entityType: z.string().trim().min(1).max(80).optional(),
+        actorId: z.string().trim().min(1).max(128).optional(),
+        from: z.string().datetime().optional(), to: z.string().datetime().optional(),
+    }).strict();
+    fastify.get('/api/admin/audit-logs', { preHandler: [requireAdmin, validateQuery(auditSearchQuery)] }, async (request, reply) => {
+        try {
+            const result = await searchAuditLogs(request.query as z.infer<typeof auditSearchQuery>);
+            return reply.header('Cache-Control', 'no-store').send(apiResponse(result));
+        } catch (error) {
+            if (error instanceof Error && ['Invalid audit cursor', 'Invalid audit search range'].includes(error.message)) {
+                return reply.code(400).send({ success: false, message: error.message });
+            }
+            throw error;
+        }
+    });
 
     fastify.get('/api/admin/operations/event-pipeline', { preHandler: [requireAdmin] }, async (_request, reply) => {
         reply.header('Cache-Control', 'no-store');
@@ -196,6 +269,24 @@ export default async function adminRoutes(fastify: FastifyInstance) {
         } catch {
             return reply.code(503).send({ success: false, message: 'Event replay unavailable' });
         }
+    });
+    fastify.get('/api/admin/maintenance', { preHandler: [requireAdmin] }, async (_request, reply) => {
+        return reply.send(apiResponse(getPlatformMaintenanceDiagnostics()));
+    });
+
+    fastify.post('/api/admin/maintenance/:job/run', {
+        preHandler: [requireAdmin, validateParams(z.object({ job: z.enum(MAINTENANCE_JOBS) }))],
+    }, async (request, reply) => {
+        const { job } = request.params as { job: typeof MAINTENANCE_JOBS[number] };
+        const user = request.user as JWTPayload;
+        await writeAuditLog({ actor: user, action: 'maintenance.run_requested', entityType: 'maintenance',
+            entityId: job, ip: getClientIP(request), userAgent: request.headers['user-agent'] }, { required: true });
+        const state = getPlatformMaintenanceDiagnostics();
+        if (state[job].running) return reply.code(409).send({ success: false, message: 'Job already running on this instance' });
+        void triggerPlatformLifecycleMaintenance({ force: true, only: job,
+            onError: (err, name) => request.log.warn({ err, job: name }, 'Requested maintenance failed'),
+        });
+        return reply.code(202).send(apiResponse({ job, diagnostics: getPlatformMaintenanceDiagnostics() }, 'Maintenance run requested'));
     });
     fastify.get('/api/admin/billing/integrity', {
         preHandler: [requireAdmin, validateQuery(z.object({
@@ -247,7 +338,7 @@ export default async function adminRoutes(fastify: FastifyInstance) {
         { preHandler: [requireAdmin, validateQuery(supportTicketListQuerySchema)] },
         async (request, reply) => {
             try {
-                const { page, limit, status, priority, has_attachment, search } =
+                const { page, limit, status, priority, has_attachment, search, sla } =
                     request.query as z.infer<typeof supportTicketListQuerySchema>;
                 const result = await listSupportTicketsForAdmin({
                     page,
@@ -256,6 +347,7 @@ export default async function adminRoutes(fastify: FastifyInstance) {
                     priority,
                     hasAttachment: has_attachment,
                     search,
+                    sla,
                 });
                 reply.send(apiResponse(result));
             } catch (err) {

@@ -4,12 +4,11 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const { createD1Client } = require('./runtime.cjs');
+const applyTestMigrations = require('./test-support/apply-migrations.cjs');
 
 function fixture() {
   const db = new DatabaseSync(':memory:');
-  for (const name of ['0001_initial.sql', '0002_revision.sql']) {
-    db.exec(readFileSync(path.join(__dirname, 'migrations', name), 'utf8'));
-  }
+  applyTestMigrations(db);
   let beforeCommit;
   const batch = async statements => {
     if (statements[0].sql.startsWith('INSERT INTO _zynclick_commit_guard') && beforeCommit) {
@@ -46,9 +45,12 @@ test('guarded D1 transactions commit, roll back and reject concurrent changes', 
     assert.ok(user.created_at instanceof Date);
     assert.equal(new Date(db.prepare('SELECT created_at FROM users WHERE id = ?').get(user.id).created_at).getTime(), user.created_at.getTime());
     const campaign = await client.$transaction(tx => tx.campaign.create({
-      data: { advertiser_id: user.id, title: 'Test', target_url: 'https://example.com', geo_target: ['IN'], budget: 10 },
+      data: { advertiser_id: user.id, title: 'Test', target_url: 'https://example.com', geo_target: ['IN'], budget: 10,
+        delivery_schedule: '{"timezone":"UTC","windows":[{"day":1,"start":0,"end":60}]}' },
     }));
     assert.deepEqual(campaign.geo_target, ['IN']);
+    assert.equal(db.prepare('SELECT delivery_schedule FROM campaigns WHERE id = ?').get(campaign.id).delivery_schedule,
+      '{"timezone":"UTC","windows":[{"day":1,"start":0,"end":60}]}');
     const { Prisma } = require('@prisma/client');
     await client.campaign.update({ where: { id: campaign.id }, data: { creative_payload: Prisma.JsonNull } });
     assert.equal(db.prepare('SELECT count(*) n FROM campaigns').get().n, 1);
@@ -72,9 +74,7 @@ test('guarded D1 transactions commit, roll back and reject concurrent changes', 
 
 test('HTTP adapter reads and guarded writes use the D1 API shapes', async () => {
   const db = new DatabaseSync(':memory:');
-  for (const name of ['0001_initial.sql', '0002_revision.sql']) {
-    db.exec(readFileSync(path.join(__dirname, 'migrations', name), 'utf8'));
-  }
+  applyTestMigrations(db);
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (input, init) => {
     const request = input instanceof Request ? input : new Request(input, init);

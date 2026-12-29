@@ -35,9 +35,12 @@ const bundle = vendor + '\n;\n' + script;
 const bundleVersion = createHash('sha256').update(bundle).digest('hex').slice(0, 12);
 const entries = await readdir(source, { withFileTypes: true });
 const versions = { 'script.js': bundleVersion };
+const workspaceScripts = ['app-shell-boot.js', 'workspace-boot.js', 'bulk-delivery-schedule.js', 'campaign-alerts.js', 'campaign-forecast.js', 'creative-preflight.js', 'creative-variant-comparison.js',
+  'campaign-portfolio.js', 'publisher-inventory-report.js', 'conversion-attribution.js', 'conversion-keys.js',
+  'conversion-csv.js', 'conversion-import.js', 'conversion-webhooks.js', 'support-knowledge.js', 'traffic-review-cases.js'];
 const fingerprint = content => createHash('sha256').update(content).digest('hex').slice(0, 12);
 for (const entry of entries) {
-  if (entry.isFile() && (entry.name.endsWith('.css') || ['app-shell-boot.js','workspace-boot.js'].includes(entry.name))) {
+  if (entry.isFile() && (entry.name.endsWith('.css') || workspaceScripts.includes(entry.name))) {
     versions[entry.name] = fingerprint(await readFile(path.join(source, entry.name)));
   }
 }
@@ -45,14 +48,18 @@ versions['policy-home.css'] = fingerprint(policyHomeCss(homeCss));
 versions['public-home.css'] = fingerprint(publicHomeCss(homeCss));
 for (const entry of entries) {
   if (['auth-policy-styles.css','zynclick-premium.css'].includes(entry.name)) continue;
-  if (entry.isFile() && (/\.(html|css)$/.test(entry.name) || ['script.js','app-shell-boot.js','workspace-boot.js','sw.js','site.webmanifest','robots.txt','sitemap.xml','ads.txt','zynclick-mark.png'].includes(entry.name))) {
+  if (entry.isFile() && (/\.(html|css)$/.test(entry.name) || workspaceScripts.includes(entry.name) ||
+      ['script.js','sw.js','site.webmanifest','robots.txt','sitemap.xml','ads.txt','zynclick-mark.png'].includes(entry.name))) {
     const inputPath = path.join(source, entry.name);
     const outputPath = path.join(output, entry.name);
     if (entry.name.endsWith('.html')) {
       let html = await readFile(inputPath, 'utf8');
       if (entry.name === 'index.html') html = prepareHomePolicyDirectory(html, policyPages);
       else if (policyFiles.includes(entry.name)) html = annotatePolicyHeadings(html).html;
-      html = cleanWorkspaceDashboard(html, entry.name).replace(/<\/head>/i, '<link rel="stylesheet" href="/experience.css">\n</head>');
+      html = cleanWorkspaceDashboard(html, entry.name);
+      if (!/href=["']\/experience\.css(?:\?[^"']*)?["']/i.test(html)) {
+        html = html.replace(/<\/head>/i, '<link rel="stylesheet" href="/experience.css">\n</head>');
+      }
       const shared = prepareWorkspaceHtml(prepareSharedHtml(preparePolicyHtml(html, homeHtml), homeHtml, entry.name));
       const prepared = prepareHtml(preparePresentationHtml(shared), api)
         .replace(/<script\b[^>]*src=["'][^"']*\/assets\/vendor\/purify\.min\.js[^"']*["'][^>]*>\s*<\/script>/gi, '')

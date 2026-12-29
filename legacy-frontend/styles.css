@@ -10827,3 +10827,15 @@ body[data-page="admin-support-tickets"] .table-wrap th {
 .campaign-pacing-dialog li { margin-block: .35rem; }
 
 #publisherUnitReport[hidden] { display: none; }
+
+#publisherInventoryReport[hidden],
+#inventoryReportCancel[hidden] { display: none !important; }
+#publisherInventoryReport .table-wrap { overflow-x: auto; }
+.inventory-trend-dialog { width: min(680px, calc(100% - 2rem)); max-height: 85vh; overflow: auto; border: 1px solid #cbd5e1; border-radius: 14px; padding: 20px; background: white; color: #172b42; }
+.inventory-trend-dialog::backdrop { background: rgb(15 23 42 / 55%); }
+.inventory-trend-dialog table { width: 100%; border-collapse: collapse; }
+.inventory-trend-dialog th, .inventory-trend-dialog td { padding: 8px; text-align: left; border-bottom: 1px solid #e2e8f0; }
+
+.knowledge-body { white-space: pre-wrap; overflow-wrap: anywhere; }
+#knowledgeEditForm[hidden], #knowledgeDetail[hidden], #knowledgeMore[hidden], #knowledgeAdminMore[hidden] { display: none !important; }
+#knowledgeList, #knowledgeAdminList { display: grid; gap: 10px; margin-block: 12px; }

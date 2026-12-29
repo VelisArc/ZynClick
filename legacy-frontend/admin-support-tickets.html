@@ -8,7 +8,7 @@
     <meta name="description" content="Admin support ticket review queue.">
     <title>ZynClick Network | Admin Support Tickets</title>
     <script src="/app-shell-boot.js?v=20260315r35"></script>
-    <link rel="stylesheet" href="/styles.css?v=20260317r62">
+    <link rel="stylesheet" href="/styles.css?v=20260318r71">
     <meta name="theme-color" content="#ffffff">
     <link rel="icon" href="/zynclick-mark.png?v=20260313r15" type="image/png">
     <link rel="apple-touch-icon" href="/zynclick-mark.png?v=20260313r15">
@@ -70,10 +70,17 @@
                     <option value="WITH_FILE">With File</option>
                     <option value="NO_FILE">No File</option>
                 </select>
+                <select id="adminSupportTicketsSla" aria-label="Resolution SLA">
+                    <option value="ALL">All SLA states</option>
+                    <option value="overdue">Overdue</option>
+                    <option value="due_soon">Due soon</option>
+                    <option value="on_track">On track</option>
+                </select>
                 <input id="adminSupportTicketsSearch" type="search" placeholder="Search ticket, user, subject, or category">
                 <button id="adminSupportTicketsSearchBtn" class="btn btn-light" type="button">Search</button>
             </div>
             <p id="adminSupportTicketsLastUpdated" class="muted">Waiting for first sync...</p>
+            <p id="adminSupportSlaSummary" class="muted" role="status">Loading resolution targets...</p>
             <div class="table-wrap">
                 <table class="full-width">
                     <thead>
@@ -95,11 +102,37 @@
                 </table>
             </div>
         </section>
+        <section class="panel" id="knowledgeEditor">
+            <h2>Support knowledge base</h2>
+            <p class="muted">Create drafts, publish guidance and archive outdated articles.</p>
+            <form id="knowledgeAdminSearch" class="action-row">
+                <label>Search articles <input name="search" type="search" maxlength="120"></label>
+                <button class="btn btn-light" type="submit">Search</button>
+                <button id="knowledgeNew" class="btn btn-light" type="button">New article</button>
+            </form>
+            <p id="knowledgeAdminStatus" class="muted" role="status" aria-live="polite"></p>
+            <div id="knowledgeAdminList"></div>
+            <button id="knowledgeAdminMore" class="btn btn-light" type="button" hidden>More articles</button>
+            <form id="knowledgeEditForm" class="form-stack" hidden>
+                <label>Slug <input name="slug" required minlength="3" maxlength="100" pattern="[a-z0-9]+(-[a-z0-9]+)*"></label>
+                <label>Title <input name="title" required minlength="4" maxlength="160"></label>
+                <label>Category <input name="category" required minlength="2" maxlength="48" pattern="[A-Z0-9_]+"></label>
+                <label>Article text <textarea name="body" required minlength="20" maxlength="20000" rows="12"></textarea></label>
+                <label>Status <select name="status"><option>DRAFT</option><option>PUBLISHED</option><option>ARCHIVED</option></select></label>
+                <div class="action-row">
+                    <button class="btn btn-dark" type="submit">Save article</button>
+                    <button id="knowledgeHistory" class="btn btn-light" type="button">Version history</button>
+                    <button id="knowledgeCancel" class="btn btn-light" type="button">Close editor</button>
+                </div>
+            </form>
+            <div id="knowledgeHistoryList"></div>
+        </section>
     </main>
 
     <script src="/app-config.js?v=20260312r2"></script>
     <script src="/assets/vendor/purify.min.js"></script>
     <script src="/script.js?v=20260317r65"></script>
+    <script src="/support-knowledge.js?v=2"></script>
 </body>
 
 </html>

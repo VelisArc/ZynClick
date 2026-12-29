@@ -150,4 +150,17 @@ export async function deleteCachePattern(pattern: string): Promise<void> {
     }
 }
 
+/** Report whether invalidation actually completed, including Redis outages. */
+export async function invalidateCacheStrict(keys: string[], patterns: string[]): Promise<boolean> {
+    if (!isRedisReady()) return false;
+    try {
+        for (const key of keys) await redis.del(key);
+        for (const pattern of patterns) {
+            const matches = await scanPattern(pattern);
+            for (let i = 0; i < matches.length; i += 200) await redis.del(...matches.slice(i, i + 200));
+        }
+        return true;
+    } catch { return false; }
+}
+
 export default redis;

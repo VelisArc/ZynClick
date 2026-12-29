@@ -18,7 +18,7 @@ Write-Host "Copying frontend files from legacy-frontend..." -ForegroundColor Cya
 Get-ChildItem "$FrontendRoot\*.html" | ForEach-Object { Copy-Item $_.FullName $Out }
 Get-ChildItem "$FrontendRoot\*.css" | ForEach-Object { Copy-Item $_.FullName $Out }
 
-@("script.js", "app-config.js", "app-shell-boot.js", "sw.js") | ForEach-Object {
+@("script.js", "app-config.js", "app-shell-boot.js", "workspace-boot.js", "campaign-forecast.js", "campaign-portfolio.js", "sw.js") | ForEach-Object {
     $f = Join-Path $FrontendRoot $_
     if (Test-Path $f) { Copy-Item $f $Out }
 }

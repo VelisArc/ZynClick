@@ -11,7 +11,7 @@ fail() { echo "Release stopped: $*" >&2; exit 1; }
 compose() { docker compose --env-file "$env_file" -f "$compose_file" "$@"; }
 wait_ready() {
     count=0
-    while [ "$count" -lt 40 ]; do
+    while [ "$count" -lt 120 ]; do
         container=$(compose ps -q api)
         if [ -n "$container" ]; then
             state=$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}missing{{end}}' "$container")
@@ -72,7 +72,7 @@ restore_tags() {
 }
 wait_ai() {
     count=0
-    while [ "$count" -lt 60 ]; do
+    while [ "$count" -lt 120 ]; do
         container=$(compose --profile ai ps -q ai)
         if [ -n "$container" ]; then
             state=$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}missing{{end}}' "$container")

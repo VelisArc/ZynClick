@@ -22,7 +22,7 @@ Configure `DATABASE_URL`, `REDIS_URL`, `JWT_SECRET` and `COOKIE_SECRET` for the 
 
 The AI engine runs from `apps/api/ai-engine` with its `requirements.txt` installed. Run `uvicorn main:app --host 127.0.0.1 --port 8100` there. Set `BACKEND_BASE_URL` and `REDIS_URL` for its dependencies.
 
-Optional gRPC is disabled by default. Set `AI_ENGINE_GRPC_ENABLED=true` and `AI_ENGINE_GRPC_BIND` to the desired internal bind address. The Node `scoreBatchGrpc` helper reads `AI_ENGINE_GRPC_URL`. The existing ad-serving path uses its local optimizer. This listener uses insecure transport and must remain on a trusted private network.
+Optional gRPC is disabled by default. Set `AI_ENGINE_GRPC_ENABLED=true` and `AI_ENGINE_GRPC_BIND` to the desired internal bind address. The Node `scoreBatchGrpc` helper reads `AI_ENGINE_GRPC_URL`. The existing ad-serving path uses its local optimizer. The listener defaults to loopback. Non-local binds require TLS and an internal key. Configure AI_GRPC_TLS_CERT and AI_GRPC_TLS_KEY on the server, AI_GRPC_CA_CERT on the Node client, and the same AI_INTERNAL_API_KEY on both.
 
 ## AI regression tests
 

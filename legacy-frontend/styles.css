@@ -10809,3 +10809,21 @@ body[data-page="admin-support-tickets"] .table-wrap th {
   vertical-align: top;
 }
 
+
+.campaign-pacing-dialog {
+  width: min(34rem, calc(100% - 2rem));
+  max-height: calc(100% - 2rem);
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--ink);
+  padding: 1.5rem;
+  box-shadow: var(--shadow-md);
+}
+.campaign-pacing-dialog::backdrop { background: rgb(15 23 42 / 55%); }
+.campaign-pacing-dialog dl { display: grid; grid-template-columns: 1fr auto; gap: .5rem 1rem; }
+.campaign-pacing-dialog dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+.campaign-pacing-dialog li { margin-block: .35rem; }
+
+#publisherUnitReport[hidden] { display: none; }

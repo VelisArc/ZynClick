@@ -528,7 +528,8 @@ function errMsg(e){
    }
    if('message' in p)return String(p.message);
   }
-  return String(p);
+  if(typeof p==='string'&&/<(?:!doctype\s+html|html\b|head\b|body\b)/i.test(p))return 'Service temporarily unavailable. Please try again.';
+  return String(p).slice(0,300);
  }
  return e instanceof Error?e.message:String(e);
 }
@@ -636,7 +637,8 @@ function renderSettingsSupportTickets(items){
   const created=esc(formatDate(item?.created_at));
   const reviewed=esc(formatDate(item?.reviewed_at));
   const message=esc(String(item?.message||'').trim());
-  const attachmentUrl=String(item?.attachment_url||'').trim();
+  let attachmentUrl='';
+  try{const url=new URL(String(item?.attachment_url||''),window.location.origin);if(/^https?:$/.test(url.protocol)&&item?.attachment_url)attachmentUrl=url.href;}catch{}
   const attachmentName=esc(String(item?.attachment_name||'Attachment'));
   const attachmentMeta=attachmentUrl?`<a href="${esc(attachmentUrl)}" target="_blank" rel="noopener">Open ${attachmentName}</a> <span class="subtle">(${esc(formatFileSize(item?.attachment_size))})</span>`:'<span class="subtle">No attachment</span>';
   const adminNote=String(item?.admin_note||'').trim();
@@ -751,6 +753,11 @@ async function request(path,opt={}){
   try{
    const res=await fetch(url,{method,headers,body,credentials:'include'});
    const contentType=res.headers.get('content-type')||'';
+   if(contentType.toLowerCase().includes('text/html')&&(String(path).startsWith('/api/')||path==='/health')){
+    const error=new Error('Service temporarily unavailable. Please try again.');
+    error.status=502;
+    throw error;
+   }
    const payload=contentType.includes('application/json')?await res.json():await res.text();
 
    if(res.status===401&&auth){
@@ -2916,6 +2923,59 @@ function campaignPolicyReason(c){
 }
 function getAdUnitsTableBody(){const explicit=document.getElementById('adUnitsTableBody');if(explicit)return explicit;const hasAdUnitControls=Boolean(document.getElementById('adUnitPlatformFilter')||document.getElementById('adUnitCategoryFilter')||document.getElementById('adUnitStatusFilter')||document.getElementById('loadAdUnitsBtn'));if(!hasAdUnitControls)return null;return document.getElementById('campaignsTableBody');}
 function renderAdUnits(){const body=getAdUnitsTableBody();if(!body)return;const platform=String(document.getElementById('adUnitPlatformFilter')?.value||'ALL');const cat=String(document.getElementById('adUnitCategoryFilter')?.value||'ALL');const st=String(document.getElementById('adUnitStatusFilter')?.value||'ALL');const list=state.adUnits.filter(x=>{const unitPlatform=normalizePlatform(x.platform||'WEB');const unitCategory=String(x.category||'GENERAL');const s=x.is_active?'ACTIVE':'INACTIVE';if(platform!=='ALL'&&unitPlatform!==platform)return false;if(cat!=='ALL'&&unitCategory!==cat)return false;if(st!=='ALL'&&s!==st)return false;return true;});if(!list.length){body.innerHTML=DOMPurify.sanitize('<tr><td colspan="12" class="empty">No ad units found.</td></tr>');annotateResponsiveTables();return;}body.innerHTML=DOMPurify.sanitize(list.map(x=>{const code=ensureHttpsSnippet(String(x.code_snippet||'').trim());const codeReady=Boolean(code);const slotLabel=String(x.placement||'default').trim()||'default';const ruleLabel=formatDeliveryRuleName(x);return `<tr><td>${esc(ruleLabel)}<div class="subtle">Live slot: ${esc(slotLabel)} | ${codeReady?'Secure ad code ready':'Ad code pending'}</div></td><td>${esc(normalizePlatform(x.platform||'WEB'))}</td><td>${esc(toCategoryLabel(x.category||'GENERAL'))}</td><td>${esc(x.placement||'-')}</td><td>${esc(x.size)}</td><td>${esc(x.ads_per_page||1)}</td><td>${esc(toCreativePreferenceLabel(x.creative_preference||'BOTH'))}</td><td>${esc(formatAdUnitWindow(x))}</td><td>${pill(x.is_active?'ACTIVE':'INACTIVE')}</td><td>${esc(x._count?.impressions||0)}</td><td>${esc(formatDate(x.created_at))}</td><td><button class="btn btn-light" type="button" data-action="copy-snippet" data-id="${esc(x.id)}"${codeReady?'':' disabled'}>${codeReady?'Copy Live Ad Code':'Code Pending'}</button></td></tr>`;}).join(''));annotateResponsiveTables();}
+/** Display the same pacing inputs used by the live auction. */
+function showCampaignPacing(snapshot){
+ const dialog=document.createElement('dialog');
+ dialog.className='campaign-pacing-dialog';
+ dialog.setAttribute('aria-labelledby','campaignPacingTitle');
+ const heading=document.createElement('h2');
+ heading.id='campaignPacingTitle';
+ heading.textContent='Campaign pacing';
+ const intro=document.createElement('p');
+ intro.textContent='Live auction pacing snapshot. Linear schedule comparisons are informational.';
+ const list=document.createElement('dl');
+ const percent=(v)=>v==null?'Unavailable':String((Number(v)*100).toFixed(1))+'%';
+ const rows=[
+  ['Status',String(snapshot.status||'Unknown')],
+  ['Budget remaining',inr(Number(snapshot.remaining_budget||0))],
+  ['Budget spent',percent(snapshot.spent_ratio)],
+  ['Schedule elapsed',percent(snapshot.lifecycle_progress)],
+  ['Pace difference',snapshot.pace_gap==null?'Unavailable':String((Number(snapshot.pace_gap)*100).toFixed(1))+' percentage points'],
+  ['Auction pacing multiplier',String(Number(snapshot.auction_pacing_multiplier||0).toFixed(3))+'×'],
+  ['As of',new Date(String(snapshot.as_of||'')).toLocaleString()],
+ ];
+ for(const [label,value] of rows){
+  const term=document.createElement('dt'); term.textContent=label;
+  const detail=document.createElement('dd'); detail.textContent=value;
+  list.append(term,detail);
+ }
+ const descriptions={
+  DELIVERY_INACTIVE:'Delivery is inactive.',
+  BEFORE_START:'The campaign start time has not arrived.',
+  AFTER_END:'The campaign end time has passed.',
+  BUDGET_EXHAUSTED:'The available budget is exhausted.',
+  LOW_REMAINING_BUDGET:'Less than 8% of the budget remains.',
+  AHEAD_OF_LINEAR_PACE:'Spend is ahead of the linear schedule.',
+  BEHIND_LINEAR_PACE:'Spend is behind the linear schedule.',
+ };
+ const signals=document.createElement('ul');
+ for(const signal of Array.isArray(snapshot.signals)?snapshot.signals:[]){
+  const item=document.createElement('li');
+  item.textContent=descriptions[signal]||String(signal);
+  signals.append(item);
+ }
+ if(!signals.children.length){
+  const item=document.createElement('li'); item.textContent='No pacing signals at this time.'; signals.append(item);
+ }
+ const close=document.createElement('button');
+ close.type='button'; close.className='btn btn-light'; close.textContent='Close';
+ close.addEventListener('click',()=>dialog.close());
+ dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+ dialog.append(heading,intro,list,signals,close);
+ document.body.append(dialog);
+ dialog.showModal();
+}
+
 function renderCampaigns(){
  const body=document.getElementById('campaignsTableBody');
  const statusFilter=String(document.getElementById('campaignStatusFilter')?.value||'LIVE').toUpperCase();
@@ -2975,7 +3035,8 @@ function renderCampaigns(){
   const variantPreviewBtn=['ACTIVE','PENDING','PAUSED','DRAFT'].includes(status)?`<button class="btn btn-light" type="button" data-action="preview-campaign-variants" data-id="${esc(c.id)}">Variant Lab</button>`:'';
   const variantLaunchBtn=['ACTIVE','PENDING','PAUSED','DRAFT'].includes(status)?`<button class="btn btn-light" type="button" data-action="launch-campaign-variants" data-id="${esc(c.id)}">Launch A/B Pack</button>`:'';
   const settleBtn=(status==='ACTIVE'||status==='PAUSED')&&remaining>0?`<button class="btn btn-light" type="button" data-action="stop-settle-campaign" data-id="${esc(c.id)}">Stop & Settle</button>`:'';
-  const actionMarkup=[variantPreviewBtn,variantLaunchBtn,settleBtn].filter(Boolean).join('');
+  const pacingBtn=`<button class="btn btn-light" type="button" data-action="campaign-pacing" data-id="${esc(c.id)}">Pacing</button>`;
+  const actionMarkup=[pacingBtn,variantPreviewBtn,variantLaunchBtn,settleBtn].filter(Boolean).join('');
   const emptyActions=!actionMarkup?'<span class="subtle">No actions</span>':'';
   return `<tr><td>${esc(c.title)}<div class="subtle">${esc(creativeMeta.formatLabel)} | Access: ${esc(creativeMeta.accessLabel)} | ${esc(c.ad_size||creativeMeta.size||'-')}</div></td><td>${esc(normalizePlatform(c.platform||'WEB'))}</td><td>${esc(toCategoryLabel(c.category||'GENERAL'))}</td><td>${inr(budget)}</td><td>${inr(spent)}</td><td>${inr(remaining)}</td><td>${esc(impressions.toLocaleString())}</td><td>${pill(c.status||'DRAFT')}${note?`<div class="subtle campaign-status-note">${esc(note)}</div>`:''}</td><td>${esc(campaignDateRange(c))}</td><td><div class="action-row">${actionMarkup}${emptyActions}</div></td></tr>`;
  }).join('');
@@ -6731,6 +6792,14 @@ document.getElementById('loadCampaignsBtn')?.addEventListener('click',async()=>{
   const action=String(button.dataset.action||'').trim();
   if(!id||!action)return;
   try{
+   if(action==='campaign-pacing'){
+    button.disabled=true;
+    try{
+     const snapshot=extractData(await request(`/api/campaigns/${encodeURIComponent(id)}/pacing`));
+     showCampaignPacing(snapshot);
+    }finally{button.disabled=false;}
+    return;
+   }
    if(action==='pause-campaign'){
     await request(`/api/campaigns/${encodeURIComponent(id)}`,{method:'PATCH',body:{status:'PAUSED'}});
     await loadCampaigns();
@@ -7118,8 +7187,67 @@ function bindPaymentsPage(){
  startPageAutoRefresh(()=>refreshPayments({silent:true,reconcile:false}));
 }
 
+function bindPublisherUnitReport(){
+ const panel=document.getElementById('publisherUnitReport');
+ const body=document.getElementById('publisherUnitReportBody');
+ const hint=document.getElementById('publisherUnitReportHint');
+ const prev=document.getElementById('publisherUnitReportPrev');
+ const next=document.getElementById('publisherUnitReportNext');
+ const refresh=document.getElementById('publisherUnitReportRefresh');
+ const range=document.getElementById('dateRangeSelect');
+ if(!panel||!body||normalizeRole(state.user?.role)!=='PUBLISHER')return;
+ panel.hidden=false;
+ let cursors=[null], page=0, nextCursor=null, asOf=null, sequence=0;
+ const load=async()=>{
+  const current=++sequence;
+  const days=Number(range?.value||30);
+  const query=new URLSearchParams({days:String(days),limit:'25'});
+  if(cursors[page])query.set('after',cursors[page]);
+  if(asOf)query.set('as_of',asOf);
+  if(prev)prev.disabled=true;
+  if(next)next.disabled=true;
+  if(hint)hint.textContent='Loading ad-unit performance...';
+  try{
+   const data=extractData(await request('/api/publishers/reports/ad-units?'+query.toString()));
+   if(current!==sequence)return;
+   asOf=data.end;
+   nextCursor=data.next_cursor||null;
+   body.replaceChildren();
+   for(const unit of Array.isArray(data.rows)?data.rows:[]){
+    const row=document.createElement('tr');
+    const values=[
+     String(unit.name||'Unnamed')+(unit.is_archived?' (archived)':''),
+     unit.publisher?.domain||'-',Number(unit.impressions||0).toLocaleString(),
+     Number(unit.clicks||0).toLocaleString(),Number(unit.ctr||0).toFixed(2)+'%',
+     inr(Number(unit.ecpm||0)),inr(Number(unit.revenue||0)),inr(Number(unit.platform_fee||0))
+    ];
+    for(const value of values){const cell=document.createElement('td');cell.textContent=String(value);row.append(cell);}
+    body.append(row);
+   }
+   if(!body.children.length){
+    const row=document.createElement('tr');const cell=document.createElement('td');
+    cell.colSpan=8;cell.className='empty';cell.textContent='No ad units found.';row.append(cell);body.append(row);
+   }
+   if(hint)hint.textContent='Page '+(page+1)+' | UTC reporting window';
+  }catch(err){
+   if(current!==sequence)return;
+   nextCursor=null;body.replaceChildren();
+   if(hint)hint.textContent='Unable to load ad-unit performance. '+errMsg(err);
+  }finally{
+   if(current===sequence){if(prev)prev.disabled=page===0;if(next)next.disabled=!nextCursor;}
+  }
+ };
+ const reset=()=>{cursors=[null];page=0;nextCursor=null;asOf=null;load();};
+ prev?.addEventListener('click',()=>{if(page>0){page--;load();}});
+ next?.addEventListener('click',()=>{if(nextCursor){cursors[page+1]=nextCursor;page++;load();}});
+ refresh?.addEventListener('click',reset);
+ range?.addEventListener('change',reset);
+ reset();
+}
+
 function bindReportsPage(){
  bindCommonLayout();
+ bindPublisherUnitReport();
  const currentRole=normalizeRole(state.user?.role);
  const isAdvertiserReport=currentRole==='ADVERTISER';
  const valueLabel=isAdvertiserReport?'Cost':'Revenue';
@@ -7618,7 +7746,7 @@ function renderAdminSupportTickets(items){
   const attachmentCell=attachmentUrl?`<a href="${esc(attachmentUrl)}" target="_blank" rel="noopener">${attachmentName}</a><div class="subtle">${esc(String(item.attachment_kind||'FILE'))} | ${esc(formatFileSize(item.attachment_size))}</div>`:'<span class="subtle">No file</span>';
   const userId=String(item.user?.id||'').trim();
   const viewProfileBtn=userId?`<button class="btn btn-light" type="button" data-action="view-user-profile" data-user-id="${esc(userId)}">View Profile</button>`:'';
-  return `<tr><td><input type="checkbox" data-ticket-select data-id="${id}" aria-label="Select ticket ${id}"></td><td><strong>${subject}</strong><div class="subtle">${category} | ${esc(created)}</div><div class="subtle">${esc(String(item.message||'').trim().slice(0,180)||'-')}</div></td><td>${esc(item.user?.name||'-')}<div class="subtle">${esc(item.user?.email||'-')}</div><div class="subtle">${esc(item.user?.role||'-')}</div></td><td>${pill(status)}<div class="subtle">${priority}</div>${item.due_at?`<div class="subtle">Due: ${esc(formatDate(item.due_at))}</div>`:''}</td><td>${attachmentCell}</td><td>${esc(updated)}${reviewedBy?`<div class="subtle">By ${esc(reviewedBy)}</div>`:''}</td><td><div class="action-column ticket-admin-actions"><select data-ticket-status data-id="${id}">${supportTicketStatusOptions(status)}</select><select data-ticket-priority data-id="${id}">${supportTicketPriorityOptions(priority)}</select><input type="text" data-ticket-note data-id="${id}" maxlength="2000" placeholder="Admin note" value="${esc(item.admin_note||'')}"><div class="action-row">${viewProfileBtn}<button class="btn btn-dark" type="button" data-action="save-support-ticket" data-id="${id}">Save</button><button class="btn btn-light danger-outline" type="button" data-action="delete-support-ticket" data-id="${id}">Delete</button></div></div></td></tr>`;
+  return `<tr><td><input type="checkbox" data-ticket-select data-id="${id}" aria-label="Select ticket ${id}"></td><td><strong>${subject}</strong><div class="subtle">${category} | ${esc(created)}</div><div class="subtle">${esc(String(item.message||'').trim().slice(0,180)||'-')}</div></td><td>${esc(item.user?.name||'-')}<div class="subtle">${esc(item.user?.email||'-')}</div><div class="subtle">${esc(item.user?.role||'-')}</div></td><td>${pill(status)}<div class="subtle">${priority}</div>${item.due_at?`<div class="subtle">Due: ${esc(formatDate(item.due_at))}</div>`:''}</td><td>${attachmentCell}</td><td>${esc(updated)}${reviewedBy?`<div class="subtle">By ${esc(reviewedBy)}</div>`:''}</td><td><div class="action-column ticket-admin-actions"><select data-ticket-status data-id="${id}">${supportTicketStatusOptions(status)}</select><select data-ticket-priority data-id="${id}">${supportTicketPriorityOptions(priority)}</select><input type="text" data-ticket-note data-id="${id}" maxlength="2000" placeholder="Admin note" value="${esc(item.admin_note||'')}"><div class="action-row">${viewProfileBtn}<button class="btn btn-dark" type="button" data-action="save-support-ticket" data-id="${id}" data-updated-at="${esc(item.updated_at||'')}">Save</button><button class="btn btn-light danger-outline" type="button" data-action="delete-support-ticket" data-id="${id}">Delete</button></div></div></td></tr>`;
  }).join('');
  annotateResponsiveTables();
 }
@@ -8494,7 +8622,7 @@ function bindAdminSupportTicketsPage(){
     const statusValue=String(row?.querySelector('[data-ticket-status]')?.value||'OPEN').trim().toUpperCase();
     const priorityValue=String(row?.querySelector('[data-ticket-priority]')?.value||'MEDIUM').trim().toUpperCase();
     const noteValue=String(row?.querySelector('[data-ticket-note]')?.value||'').trim();
-    await request(`/api/admin/support-tickets/${encodeURIComponent(id)}`,{method:'PATCH',body:{status:statusValue,priority:priorityValue,admin_note:noteValue||''}});
+    await request(`/api/admin/support-tickets/${encodeURIComponent(id)}`,{method:'PATCH',body:{status:statusValue,priority:priorityValue,admin_note:noteValue||'',expected_updated_at:actionButton.dataset.updatedAt||undefined}});
     toast('Support ticket updated.');
    }
    if(action==='delete-support-ticket'){
@@ -8750,15 +8878,41 @@ function bindSettingsPage(){
    toast(errMsg(err));
   }
  };
+ const supportHistoryMore=document.getElementById('supportHistoryMore');
+ let supportHistory=[],supportCursor=null,supportGeneration=0;
  const refreshSupportTickets=async(silent=true)=>{
+  const generation=++supportGeneration;
+  supportCursor=null;
+  if(supportHistoryMore){supportHistoryMore.hidden=true;supportHistoryMore.disabled=false;}
   try{
    const data=extractData(await request('/api/support/tickets?limit=24'))||{};
-   renderSettingsSupportTickets(data.tickets||[]);
+   if(generation!==supportGeneration)return;
+   supportHistory=Array.isArray(data.tickets)?data.tickets:[];
+   supportCursor=data.next_cursor||null;
+   renderSettingsSupportTickets(supportHistory);
+   if(supportHistoryMore)supportHistoryMore.hidden=!supportCursor;
   }catch(err){
+   if(generation!==supportGeneration)return;
+   supportHistory=[];
    renderSettingsSupportTickets([]);
    if(!silent)toast(errMsg(err),'error');
   }
  };
+ supportHistoryMore?.addEventListener('click',async()=>{
+  if(!supportCursor||supportHistoryMore.disabled)return;
+  const generation=supportGeneration,cursor=supportCursor;
+  supportHistoryMore.disabled=true;
+  try{
+   const data=extractData(await request('/api/support/tickets?limit=24&cursor='+encodeURIComponent(cursor)))||{};
+   if(generation!==supportGeneration)return;
+   const seen=new Set(supportHistory.map(item=>item.id));
+   supportHistory.push(...(Array.isArray(data.tickets)?data.tickets:[]).filter(item=>!seen.has(item.id)));
+   supportCursor=data.next_cursor||null;
+   renderSettingsSupportTickets(supportHistory);
+   supportHistoryMore.hidden=!supportCursor;
+  }catch(err){if(generation===supportGeneration)toast(errMsg(err),'error');}
+  finally{if(generation===supportGeneration)supportHistoryMore.disabled=false;}
+ });
  request('/api/auth/me').then(r=>{
  const d=extractData(r);
   applySettingsProfile(d);
@@ -8883,6 +9037,7 @@ window.addEventListener('beforeunload',()=>{
 });
 
 function showSessionVerificationError(){
+ window.ZynWorkspaceBoot?.ready();
  const panel=document.createElement('main');
  panel.className='session-verification-error';
  const heading=document.createElement('h1');
@@ -8933,7 +9088,11 @@ async function init(){
    configureProtectedNavigation();
   }
   const shellEligible=PROTECTED_PAGES.has(page);
-  if(shellEligible)setupAppShell();
+  if(shellEligible){
+   setupAppShell();
+   if(!document.body.classList.contains('app-shell-active'))throw new Error('Workspace shell unavailable');
+   window.ZynWorkspaceBoot?.ready();
+  }
   applyUiLanguage();
   setActiveNav();
   setupResponsiveNav();
@@ -8947,5 +9106,5 @@ async function init(){
   clearAppShellPreload();
  }
 }
-init();
+init().catch(()=>window.ZynWorkspaceBoot?.fail());
 

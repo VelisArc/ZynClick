@@ -1,3 +1,4 @@
+import { budgetPacingMultiplier } from '../utils/campaign-pacing';
 import crypto from 'crypto';
 import { constants as fsConstants } from 'fs';
 import { access } from 'fs/promises';
@@ -776,6 +777,7 @@ type ImpressionTokenPayload = {
     c?: number | null;
     m?: number | null;
     i?: string[];
+    b?: number;
 };
 
 type ClickContextPayload = {
@@ -1097,6 +1099,8 @@ function decodeImpressionToken(rawToken: string): ImpressionTokenPayload | null 
             t: Number.isFinite(Number(parsed.t)) ? Number(parsed.t) : null,
             c: Number.isFinite(Number(parsed.c)) ? Number(parsed.c) : null,
             m: Number.isFinite(Number(parsed.m)) ? Number(parsed.m) : null,
+            ...(typeof parsed.b === 'number' && Number.isFinite(parsed.b) && parsed.b > 0
+                ? { b: parsed.b } : {}),
             i: Array.isArray(parsed.i)
                 ? parsed.i
                       .map((value) => normalizeCategoryToken(String(value)))
@@ -2272,16 +2276,6 @@ function bidPressureMemoryMultiplier(
     return clampScore(1 + (multiplier - 1) * sampleConfidence, 0.82, 1.22);
 }
 
-function campaignLifecycleProgress(campaign: CachedCampaign, now: Date): number | null {
-    const startTime = campaign.start_date ? new Date(campaign.start_date).getTime() : Number.NaN;
-    const endTime = campaign.end_date ? new Date(campaign.end_date).getTime() : Number.NaN;
-    if (!Number.isFinite(startTime) || !Number.isFinite(endTime) || endTime <= startTime) {
-        return null;
-    }
-
-    return clampScore((now.getTime() - startTime) / Math.max(endTime - startTime, 1), 0, 1);
-}
-
 function categoryRelevanceMultiplier(
     campaign: CachedCampaign,
     adUnitCategory: AdCategory,
@@ -2324,40 +2318,6 @@ function contextualIntentMultiplier(params: {
     const intentWeight = 0.22 + clampScore(params.historyStrength, 0, 1) * 0.36;
     const multiplier = 1 + maxSignal * intentWeight;
     return clampScore(multiplier, 0.85, 1.78);
-}
-
-function budgetPacingMultiplier(campaign: CachedCampaign): number {
-    const budget = Math.max(Number(campaign.budget || 0), 0);
-    const spent = Math.max(Number(campaign.spent || 0), 0);
-    if (budget <= 0) {
-        return 0.7;
-    }
-
-    const remainingRatio = clampScore((budget - spent) / budget, 0, 1);
-    const spentRatio = clampScore(spent / budget, 0, 1.4);
-    let pacing = 0.68 + Math.sqrt(remainingRatio) * 0.42;
-    const lifecycleProgress = campaignLifecycleProgress(campaign, new Date());
-    if (lifecycleProgress !== null) {
-        const paceGap = spentRatio - lifecycleProgress;
-        if (paceGap > 0) {
-            pacing *= clampScore(1 - paceGap * 0.72, 0.45, 1.02);
-        } else {
-            pacing *= clampScore(1 + Math.min(Math.abs(paceGap) * 0.34, 0.16), 0.92, 1.16);
-        }
-
-        if (lifecycleProgress > 0.92 && spentRatio < lifecycleProgress * 0.72) {
-            pacing *= 1.06;
-        }
-    }
-
-    if (remainingRatio < 0.08) {
-        pacing *= 0.82;
-    }
-    if (remainingRatio < 0.02) {
-        pacing *= 0.68;
-    }
-
-    return clampScore(pacing, 0.38, 1.22);
 }
 
 function creativeQualityMultiplier(
@@ -3321,7 +3281,8 @@ export async function serveAd(
     networkUserKey?: string,
     requestId?: string,
     includeDecisionMeta?: boolean,
-    excludedCampaignIds?: string[]
+    excludedCampaignIds?: string[],
+    rtbCpmOnly = false
 ) {
     const requestHost =
         readHostFromUrl(origin) || readHostFromUrl(referer) || readHostFromToken(pageHost);
@@ -3352,7 +3313,14 @@ export async function serveAd(
         return null;
     }
 
-    const campaigns = await getActiveCampaignsForServe();
+    const allCampaigns = await getActiveCampaignsForServe();
+    const campaigns = rtbCpmOnly ? allCampaigns.filter((campaign) =>
+        normalizeBillingModel(campaign.billing_model) === CampaignBillingModel.CPM &&
+        campaign.ad_size === adUnit.size &&
+        campaignCreativeMediaType(campaign.creative_payload) === 'IMAGE' &&
+        Boolean(campaign.image_url) &&
+        detectCreativeMode(campaign.target_url) !== CREATIVE_MODE_IMAGE_ONLY
+    ) : allCampaigns;
 
     const now = new Date();
     const deviceType = normalizeDeviceTarget(device);
@@ -3821,10 +3789,17 @@ export async function serveAd(
             ? null
             : `/click?cid=${winner.id}&uid=${adUnit.id}&ctx=${encodeURIComponent(clickContextToken)}${clickUrlSuffix}`;
 
+    const impressionNonce = crypto.randomBytes(9).toString('base64url');
+    const rtbCharge = rtbCpmOnly ? resolveEventCharge(winner, 'impression', {
+        predictedCtr: selected.predictedCtr, trustScore: selected.trustScore,
+        confidence: selected.confidence, modelScore: selected.modelScore,
+        seed: `${winner.id}:${adUnit.id}:${ip}:${impressionNonce}`,
+    }, winnerMode, campaignCreativeMediaType(winner.creative_payload)) : undefined;
     const impressionToken = encodeImpressionToken({
         cid: winner.id,
         uid: adUnit.id,
-        n: crypto.randomBytes(9).toString('base64url'),
+        n: impressionNonce,
+        ...(rtbCharge !== undefined ? { b: rtbCharge } : {}),
         exp: Math.floor(Date.now() / 1000) + IMPRESSION_TOKEN_TTL_SECONDS,
         d: deviceType,
         p: Number.isFinite(Number(selected.predictedCtr)) ? Number(selected.predictedCtr) : null,
@@ -3932,6 +3907,7 @@ export async function serveAd(
         trust_score: selected.trustScore,
         expected_ctr: winner.expected_ctr || null,
         impression_token: impressionToken,
+        ...(rtbCharge !== undefined ? { rtb_bid_cpm: rtbCharge * 1000 } : {}),
         refresh_interval_seconds: adUnit.refresh_interval_seconds || 0,
         ...(ALLOW_AD_DEBUG_META && includeDecisionMeta
             ? {
@@ -4035,7 +4011,8 @@ async function logImpression(
     country: string,
     userAgent: string | undefined,
     trainingContext: TrainingContext,
-    billingSignal: BillingSignal
+    billingSignal: BillingSignal,
+    fixedCharge?: number
 ): Promise<boolean> {
     try {
         let billedAmountRecorded = 0;
@@ -4071,7 +4048,9 @@ async function logImpression(
                 campaign.title,
                 campaign.description
             );
-            const incrementBy = resolveEventCharge(
+            if (fixedCharge !== undefined &&
+                normalizeBillingModel(campaign.billing_model) !== CampaignBillingModel.CPM) return false;
+            const incrementBy = fixedCharge ?? resolveEventCharge(
                 campaign,
                 'impression',
                 billingSignal,
@@ -4328,7 +4307,8 @@ export async function recordViewableImpression(
             platform: adUnit.platform,
             creativeMode: detectCreativeMode(campaignMeta.target_url),
         },
-        billingSignal
+        billingSignal,
+        tokenPayload.b
     );
 
     if (recorded) {

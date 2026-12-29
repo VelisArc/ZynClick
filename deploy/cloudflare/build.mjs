@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { allowApiInCsp, prepareHtml } from './prepare-html.mjs';
 import { policyHomeCss, preparePolicyHtml } from './prepare-policy.mjs';
 import { publicHomeCss, prepareSharedHtml } from './prepare-shared.mjs';
+import { prepareWorkspaceHtml, versionAssets } from './prepare-workspace.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const source = path.join(root, 'legacy-frontend');
@@ -23,18 +24,28 @@ const vendor = await readFile(path.join(source, 'assets/vendor/purify.min.js'), 
 const script = await readFile(path.join(source, 'script.js'), 'utf8');
 const bundle = vendor + '\n;\n' + script;
 const bundleVersion = createHash('sha256').update(bundle).digest('hex').slice(0, 12);
-for (const entry of await readdir(source, { withFileTypes: true })) {
+const entries = await readdir(source, { withFileTypes: true });
+const versions = { 'script.js': bundleVersion };
+const fingerprint = content => createHash('sha256').update(content).digest('hex').slice(0, 12);
+for (const entry of entries) {
+  if (entry.isFile() && (entry.name.endsWith('.css') || ['app-shell-boot.js','workspace-boot.js'].includes(entry.name))) {
+    versions[entry.name] = fingerprint(await readFile(path.join(source, entry.name)));
+  }
+}
+versions['policy-home.css'] = fingerprint(policyHomeCss(homeCss));
+versions['public-home.css'] = fingerprint(publicHomeCss(homeCss));
+for (const entry of entries) {
   if (['auth-policy-styles.css','zynclick-premium.css'].includes(entry.name)) continue;
-  if (entry.isFile() && (/\.(html|css)$/.test(entry.name) || ['script.js','app-shell-boot.js','sw.js','site.webmanifest','robots.txt','sitemap.xml','ads.txt','zynclick-mark.png'].includes(entry.name))) {
+  if (entry.isFile() && (/\.(html|css)$/.test(entry.name) || ['script.js','app-shell-boot.js','workspace-boot.js','sw.js','site.webmanifest','robots.txt','sitemap.xml','ads.txt','zynclick-mark.png'].includes(entry.name))) {
     const inputPath = path.join(source, entry.name);
     const outputPath = path.join(output, entry.name);
     if (entry.name.endsWith('.html')) {
       const html = await readFile(inputPath, 'utf8');
-      const shared = prepareSharedHtml(preparePolicyHtml(html, homeHtml), homeHtml, entry.name);
+      const shared = prepareWorkspaceHtml(prepareSharedHtml(preparePolicyHtml(html, homeHtml), homeHtml, entry.name));
       const prepared = prepareHtml(shared, api)
         .replace(/<script\b[^>]*src=["'][^"']*\/assets\/vendor\/purify\.min\.js[^"']*["'][^>]*>\s*<\/script>/gi, '')
         .replace(/(src=["']\/?script\.js)(?:\?[^"']*)?(["'])/gi, `$1?v=${bundleVersion}$2`);
-      await writeFile(outputPath, prepared);
+      await writeFile(outputPath, versionAssets(prepared, versions));
     } else {
       await cp(inputPath, outputPath);
     }
@@ -52,5 +63,7 @@ const config = { API_BASE_URL: api, PUBLIC_API_URL: api, SAME_ORIGIN_API: true, 
 for (const key of ['API_KEY','AUTH_DOMAIN','PROJECT_ID','STORAGE_BUCKET','MESSAGING_SENDER_ID','APP_ID','MEASUREMENT_ID']) config['PUBLIC_FIREBASE_' + key] = process.env['PUBLIC_FIREBASE_' + key] || '';
 await writeFile(path.join(output, 'app-config.js'), 'window.ZYNCLICK_CONFIG=Object.assign({},window.ZYNCLICK_CONFIG||{},' + JSON.stringify(config) + ');\n');
 const headers = await readFile(path.join(root, 'deploy/cloudflare/_headers'), 'utf8');
-await writeFile(path.join(output, '_headers'), headers.replace(/^(\s*Content-Security-Policy:.*)$/gim, line => allowApiInCsp(line, api)));
+const pageHeaders = entries.filter(entry => entry.isFile() && entry.name.endsWith('.html'))
+  .map(entry => `${entry.name === 'index.html' ? '/' : '/' + entry.name.slice(0, -5)}\n  Cache-Control: no-store, no-cache, must-revalidate, max-age=0\n`).join('\n');
+await writeFile(path.join(output, '_headers'), headers.replace(/^(\s*Content-Security-Policy:.*)$/gim, line => allowApiInCsp(line, api)) + '\n' + pageHeaders);
 console.log('Cloudflare Pages output:', output);

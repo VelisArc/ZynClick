@@ -1,5 +1,67 @@
 # API operations
 
+## Delivery event pipeline
+
+Set `KAFKA_ENABLED=true` and `KAFKA_BROKERS` to enable the delivery stream.
+Provision the `ad-delivery-events` topic with suitable replication and minimum
+in-sync replicas before starting production. Production disables automatic topic
+creation. Use `KAFKA_SSL=true` for remote brokers. Optional SASL credentials
+require TLS and support `plain`, `scram-sha-256` and `scram-sha-512`.
+Keep credentials in the deployment secret store.
+
+Events are queued in Redis and published in batches with all-replica acknowledgments.
+Leases recover interrupted workers, retries use exponential backoff, and exhausted
+events enter a bounded dead-letter list. Delivery is at least once after successful
+enqueue. Consumers must deduplicate by `event_id`. Redis failures, capacity limits,
+and process termination before enqueue can still lose events. Billing remains in
+PostgreSQL and does not depend on this analytics stream.
+
+Configure Redis persistence, replication, memory headroom and a no-eviction policy
+before enabling the stream. The spool contains IP addresses and user agents.
+Restrict Redis access and apply the applicable data retention policy. The dead-letter
+list holds up to 1,000 entries and expires seven days after its last write.
+Monitor `GET /api/admin/operations/event-pipeline` with an admin token for
+queue depth, leases, dead letters, connection status and per-process counters.
+After resolving the cause, an admin can POST `{"limit":100}` to
+`/api/admin/operations/event-pipeline/replay` to requeue up to 1,000 dead letters.
+Replays preserve event IDs. Invalid entries remain in the dead-letter list.
+
+Tune `EVENT_SPOOL_CAPACITY`, `EVENT_SPOOL_BATCH_SIZE`,
+`EVENT_SPOOL_MAX_ATTEMPTS` and `EVENT_SPOOL_MAX_PENDING` to fit available
+resources. Capacity and concurrency rejection counters should alert operators.
+The stream is an analytics integration and does not provide a transactional
+outbox for the database.
+
+## OpenRTB bidder integration
+
+`POST /api/rtb/bid` exposes eligible ZynClick CPM campaigns to an authenticated
+publisher. Send the publisher's bearer access token. The publisher must own
+each active ad unit identified by `imp[].tagid`, and `site.id` must be its
+integration code. `site.page` must match `site.domain` and the verified
+publisher domain. Configure `PUBLIC_API_URL` as the public HTTPS tracking origin.
+
+Requests must explicitly accept `INR` in `cur` and provide a browser user
+agent in `device.ua`. An optional valid `device.ip` is used for geolocation
+and targeting. A positive floor requires `bidfloorcur: "INR"`. Up to five
+impressions are accepted per request. Unsupported inventory and nonmatching
+floors return no bid. Responses use CPM in INR and contain signed click and
+impression tracking URLs. The offered per-impression charge is signed into the
+tracking token and remains subject to the campaign's available budget at billing.
+
+Banner requests must specify the ad unit's size. Native requests must use
+Native 1.2 and declare support for event 2 with method 1. The bidder supports
+title, main image and description assets. Required unsupported assets produce
+no bid. Native consumers must fire the supplied viewability tracker only when
+the event occurs. Banner markup requires JavaScript and Intersection Observer
+to report 50% visibility for one continuous second. Integrations that block
+inline scripts need a compatible rendering policy. No impression is recorded
+when a bid is requested. The existing tracking endpoints enforce signed tokens
+and duplicate protection.
+
+The integration implements the above subset of
+[OpenRTB 2.5](https://iabtechlab.com/wp-content/uploads/2016/07/OpenRTB-API-Specification-Version-2-5-FINAL.pdf)
+and [Native 1.2](https://github.com/InteractiveAdvertisingBureau/Native-Ads/blob/main/OpenRTB-Native-Ads-Specification-Final-1.2.md).
+
 `SESSION_MAX_AGE_SECONDS` limits the absolute lifetime of a signed-in session.
 The default is 30 days, with accepted values from one hour through 90 days.
 Refreshing a session preserves its original sign-in time. Legacy tokens use
@@ -86,11 +148,36 @@ IN_REVIEW tickets. Configure `SUPPORT_TARGET_LOW_MINUTES`,
 2880, 240, and 60 minutes respectively. The queue health and triage APIs
 require an administrator session. Triage cursors expire after 24 hours.
 
-The optional Amplify Compose AI service runs privately under the `ai` profile. Set a shared `AI_INTERNAL_API_KEY` and `AI_ENGINE_URL=http://ai:8100` in the private backend environment, then run Compose with `--profile ai`. The engine requires authenticated access and checks Redis and the API before becoming ready. Keep the AI port private. The default deployment leaves the AI profile disabled. When releasing AI changes, rebuild and restart the AI service explicitly after the API rollout and check its health.
+The optional Amplify Compose AI service runs privately under the `ai` profile. Set a shared `AI_INTERNAL_API_KEY` and `AI_ENGINE_URL=http://ai:8100` in the private backend environment, then run Compose with `--profile ai`. The engine requires authenticated access and checks Redis and the API before becoming ready. Keep the AI port private. The default deployment leaves the AI profile disabled. The release script rebuilds and health-checks an already running AI service, backs up its checkpoint when present, and restores both previous images if rollout fails. Start the optional service explicitly for its first deployment.
 
 The optional AI service stores DeepFM checkpoints in the `ai_weights` volume. Back up this volume with the database and use one writer per checkpoint path. For other deployments set `AI_WEIGHTS_PATH` to a writable persistent file.
 
 Optional AI gRPC binds to loopback by default. Non-local binds require the internal key and both `AI_GRPC_TLS_CERT` and `AI_GRPC_TLS_KEY`. When the key is configured, clients must send it as `x-zynclick-internal-key` gRPC metadata.
+
+## Campaign pacing diagnostics
+
+Advertisers can open Pacing from the campaign table. The authenticated
+`GET /api/campaigns/:id/pacing` endpoint returns an owner-scoped snapshot
+of budget, schedule progress, the live auction pacing multiplier, and
+applicable signals. Missing or unowned campaigns return 404.
+
+Schedule comparisons use a linear elapsed-time baseline. Open-ended or
+invalid schedules have no elapsed-time comparison. The multiplier is one
+input to auction ranking and does not guarantee delivery or forecast spend.
+The endpoint is read-only and does not pause or settle campaigns.
+
+User support history uses a user-scoped cursor and returns `next_cursor` when older tickets are available. The settings workspace can load older pages. Attachment links accept HTTP and HTTPS only.
+
+Admin support edits accept `expected_updated_at` from the last read. A conflicting update returns HTTP 409 so reviewers can reload before saving.
+
+## Publisher ad-unit reporting
+
+The Reports workspace provides an owner-scoped ad-unit breakdown, including
+archived units. `GET /api/publishers/reports/ad-units` accepts `days` (1–365),
+`limit` (1–100), and the returned `after` cursor. Pass the first response's
+`end` as `as_of` on subsequent pages to retain the same UTC reporting window.
+Earnings and platform fees include both impression and click transactions.
+Clicks without an ad-unit association cannot be attributed to this breakdown.
 
 ## Coordinated AI releases
 

@@ -9,13 +9,17 @@ import {
     listSupportTicketsForUser,
 } from '../services/support-ticket.service';
 import { apiResponse, getClientIP } from '../utils/helpers';
+import { InvalidTicketHistoryCursorError } from '../utils/ticket-history-cursor';
 
 const supportTicketSchema = z.object({
     subject: z.string().trim().min(4).max(140),
     category: z.string().trim().min(2).max(48),
     message: z.string().trim().min(12).max(4000),
     priority: z.nativeEnum(SupportTicketPriority).optional(),
-    attachment_url: z.string().trim().url().max(500).optional(),
+    attachment_url: z.string().trim().url().max(500).refine(value => {
+        try { return ['http:', 'https:'].includes(new URL(value).protocol); }
+        catch { return false; }
+    }, 'Attachment URL must use HTTP or HTTPS').optional(),
     attachment_kind: z.string().trim().max(24).optional(),
     attachment_name: z.string().trim().max(180).optional(),
     attachment_size: z.coerce.number().int().min(0).max(20 * 1024 * 1024).optional(),
@@ -23,6 +27,7 @@ const supportTicketSchema = z.object({
 
 const supportTicketListQuerySchema = z.object({
     limit: z.coerce.number().int().min(1).max(100).optional(),
+    cursor: z.string().min(1).max(512).optional(),
 });
 
 export default async function supportRoutes(fastify: FastifyInstance) {
@@ -31,10 +36,13 @@ export default async function supportRoutes(fastify: FastifyInstance) {
         { preHandler: [authenticate, validateQuery(supportTicketListQuerySchema)] },
         async (request, reply) => {
             try {
-                const { limit } = request.query as z.infer<typeof supportTicketListQuerySchema>;
-                const result = await listSupportTicketsForUser(request.user.id, limit || 24);
+                const { limit, cursor } = request.query as z.infer<typeof supportTicketListQuerySchema>;
+                const result = await listSupportTicketsForUser(request.user.id, limit || 24, cursor);
                 reply.send(apiResponse(result));
             } catch (err) {
+                if (err instanceof InvalidTicketHistoryCursorError) {
+                    return reply.status(400).send({ success: false, message: err.message });
+                }
                 const message = err instanceof Error ? err.message : 'Failed to load support tickets';
                 reply.status(500).send({ success: false, message });
             }

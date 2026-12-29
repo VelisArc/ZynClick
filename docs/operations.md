@@ -251,3 +251,14 @@ The release checks provider settings inside the API image before database
 backup or rollout. Leave all settings for an unused provider empty. Keep
 credentials in the private environment file and restrict its permissions.
 Check the payment provider status in the admin workspace after deployment.
+
+The Compose API also accepts `ADMIN_EMAIL` and `ADMIN_LOCKED_EMAILS` for
+protected administrator identities. Configure `ADMIN_BOOTSTRAP_KEY` only
+while the admin bootstrap endpoint is needed, then remove it and restart the
+API. The Compose service does not pass `ADMIN_PASSWORD` to the API on every
+restart. Upload cleanup intervals, file limits and orphan retention can be
+tuned in the same private environment file.
+
+## Publisher compliance review
+
+Scheduled and manual scans preserve existing bans and rejections, with new unsafe content escalating a rejection to a ban. Administrators must explicitly review those states. Scan results use the website revision timestamp to reject concurrent changes.

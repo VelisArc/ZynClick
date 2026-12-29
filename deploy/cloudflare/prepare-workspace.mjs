@@ -10,7 +10,7 @@ export function prepareWorkspaceHtml(html) {
   if (!protectedPages.has(page)) return html;
   return html
     .replace(/<\/head>/i, '<link rel="stylesheet" href="/workspace-boot.css">\n<script src="/workspace-boot.js"></script>\n</head>')
-    .replace(/<body\b([^>]*?)>/i, (_, attrs) => `<body${attrs.replace(/\sclass="([^"]*)"/i, '')} class="workspace-pending">\n    <div id="workspaceBootStatus" role="status" aria-live="polite">\n      <div class="workspace-boot-card"><strong>ZynClick</strong><h1>Opening workspace</h1><p data-boot-message>Verifying your session…</p><div class="workspace-boot-actions"><a href="">Reload</a><a href="/login.html">Go to login</a></div><noscript>JavaScript is required to open your workspace.</noscript></div>\n    </div>`);
+    .replace(/<body\b([^>]*?)>/i, (_, attrs) => `<body${attrs.replace(/\sclass="([^"]*)"/i, '')} class="workspace-pending">\n    <div id="workspaceBootStatus" role="status" aria-live="polite">\n      <div class="workspace-boot-card"><div class="workspace-boot-brand"><img src="/zynclick-mark.png" alt="" width="34" height="34"><strong>ZynClick Network</strong></div><h1>Opening workspace</h1><p data-boot-message>Verifying your session…</p><div class="workspace-boot-progress" aria-hidden="true"></div><div class="workspace-boot-actions"><a href="">Reload</a><a href="/login.html">Go to login</a></div><noscript>JavaScript is required to open your workspace. <a href="/login.html">Go to login</a></noscript></div>\n    </div>`);
 }
 
 export function versionAssets(html, versions) {

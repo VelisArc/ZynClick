@@ -2,53 +2,82 @@ import { settleExpiredCampaigns } from './campaign.service';
 import { expireStalePendingDepositOrders } from './payment-maintenance.service';
 import { cleanupInactiveUploadAssets } from './upload-asset-lifecycle.service';
 
-const PLATFORM_MAINTENANCE_MIN_INTERVAL_MS = Math.max(
-    Number.parseInt(process.env.PLATFORM_MAINTENANCE_MIN_INTERVAL_MS || '60000', 10) || 60000,
-    10000
-);
+function intervalMs(value: string | undefined, fallback: number): number {
+    const parsed = Number(value);
+    return value && Number.isSafeInteger(parsed) && parsed >= 10000 ? parsed : fallback;
+}
 
-type MaintenanceSummary = {
-    pending_deposits: Awaited<ReturnType<typeof expireStalePendingDepositOrders>>;
-    elapsed_campaigns: Awaited<ReturnType<typeof settleExpiredCampaigns>>;
-    upload_assets: Awaited<ReturnType<typeof cleanupInactiveUploadAssets>>;
-    ran_at: string;
+type JobName = 'pending_deposits' | 'elapsed_campaigns' | 'upload_assets';
+type JobState = {
+    running: boolean;
+    last_started_at: string | null;
+    last_finished_at: string | null;
+    last_success_at: string | null;
+    consecutive_failures: number;
+    last_outcome: 'never' | 'success' | 'failed';
+};
+type Job = {
+    interval: number;
+    run: () => Promise<unknown>;
+    state: JobState;
+    inFlight: Promise<void> | null;
+    startedAt: number;
 };
 
-let inFlightMaintenance: Promise<MaintenanceSummary> | null = null;
-let lastMaintenanceStartedAt = 0;
+const sweepInterval = intervalMs(process.env.PLATFORM_MAINTENANCE_MIN_INTERVAL_MS, 60000);
+const uploadInterval = intervalMs(process.env.UPLOAD_CLEANUP_INTERVAL_MS, 900000);
+const makeJob = (interval: number, run: Job['run']): Job => ({
+    interval, run, inFlight: null, startedAt: 0,
+    state: {
+        running: false, last_started_at: null, last_finished_at: null,
+        last_success_at: null, consecutive_failures: 0, last_outcome: 'never',
+    },
+});
+const jobs: Record<JobName, Job> = {
+    pending_deposits: makeJob(sweepInterval, () => expireStalePendingDepositOrders()),
+    elapsed_campaigns: makeJob(sweepInterval, () => settleExpiredCampaigns()),
+    upload_assets: makeJob(uploadInterval, () => cleanupInactiveUploadAssets()),
+};
 
-export function triggerPlatformLifecycleMaintenance(options?: {
+/** Run each due task independently. A failed task never prevents another task from finishing. */
+export async function triggerPlatformLifecycleMaintenance(options?: {
     force?: boolean;
-    onError?: (error: unknown) => void;
-}) {
+    onError?: (error: unknown, job: JobName) => void;
+}): Promise<void> {
     const now = Date.now();
-    if (inFlightMaintenance) {
-        return inFlightMaintenance;
-    }
-
-    if (!options?.force && now - lastMaintenanceStartedAt < PLATFORM_MAINTENANCE_MIN_INTERVAL_MS) {
-        return null;
-    }
-
-    lastMaintenanceStartedAt = now;
-    inFlightMaintenance = Promise.all([
-        expireStalePendingDepositOrders(),
-        settleExpiredCampaigns(),
-        cleanupInactiveUploadAssets(),
-    ])
-        .then(([pendingDeposits, elapsedCampaigns, uploadAssets]) => ({
-            pending_deposits: pendingDeposits,
-            elapsed_campaigns: elapsedCampaigns,
-            upload_assets: uploadAssets,
-            ran_at: new Date().toISOString(),
-        }))
-        .finally(() => {
-            inFlightMaintenance = null;
+    await Promise.all((Object.entries(jobs) as [JobName, Job][]).map(([name, job]) => {
+        if (job.inFlight) return job.inFlight;
+        if (!options?.force && now - job.startedAt < job.interval) return Promise.resolve();
+        job.startedAt = now;
+        job.state.running = true;
+        job.state.last_started_at = new Date(now).toISOString();
+        job.inFlight = Promise.resolve().then(job.run).then(() => {
+            job.state.last_outcome = 'success';
+            job.state.last_success_at = new Date().toISOString();
+            job.state.consecutive_failures = 0;
+        }).catch((error: unknown) => {
+            job.state.last_outcome = 'failed';
+            job.state.consecutive_failures += 1;
+            options?.onError?.(error, name);
+        }).finally(() => {
+            job.state.running = false;
+            job.state.last_finished_at = new Date().toISOString();
+            job.inFlight = null;
         });
+        return job.inFlight;
+    }));
+}
 
-    if (options?.onError) {
-        inFlightMaintenance.catch(options.onError);
-    }
+export function getPlatformMaintenanceDiagnostics() {
+    return Object.fromEntries(Object.entries(jobs).map(([name, job]) => [
+        name, { interval_ms: job.interval, ...job.state },
+    ]));
+}
 
-    return inFlightMaintenance;
+export async function drainPlatformMaintenance(): Promise<void> {
+    await Promise.all(Object.values(jobs).map((job) => job.inFlight));
+}
+
+export function getPlatformMaintenanceTickMs(): number {
+    return Math.min(sweepInterval, uploadInterval, 60000);
 }

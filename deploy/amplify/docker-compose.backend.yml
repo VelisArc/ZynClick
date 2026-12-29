@@ -53,6 +53,7 @@ services:
       COOKIE_SECRET: ${COOKIE_SECRET:?Run bootstrap.sh first}
       RECOVERY_API_KEY_SECRET: ${RECOVERY_API_KEY_SECRET:?Run bootstrap.sh first}
       REQUIRE_DB_ON_STARTUP: "true"
+      REQUIRE_REDIS_READY: "true"
       PUBLIC_API_URL: https://${API_HOST:?Set API_HOST}
       APP_BASE_URL: https://${API_HOST}
       PUBLIC_SITE_URL: ${FRONTEND_URL:?Set FRONTEND_URL}
@@ -68,7 +69,7 @@ services:
       - uploads:/app/uploads
     restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/health | grep -q '\"status\":\"ok\"'"]
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/ready | grep -q '\"ready\":true'"]
       interval: 15s
       timeout: 5s
       retries: 20

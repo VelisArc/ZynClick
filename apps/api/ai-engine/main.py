@@ -42,7 +42,10 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="ZynClick AI Engine", version="2.0.0", lifespan=lifespan)
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
+ai_origins = [origin.strip() for origin in os.getenv("AI_CORS_ORIGINS", "").split(",") if origin.strip()]
+if ai_origins:
+    app.add_middleware(CORSMiddleware, allow_origins=ai_origins, allow_credentials=False,
+                       allow_methods=["GET", "POST"], allow_headers=["Content-Type", "Authorization"])
 
 COMPONENTS = ["ctr_model", "optimizer", "health", "queue", "retrain", "variants"]
 
@@ -50,7 +53,7 @@ COMPONENTS = ["ctr_model", "optimizer", "health", "queue", "retrain", "variants"
 # ── Request Models ───────────────────────────────────────────────
 
 class ScoreBatchReq(BaseModel):
-    inputs: list[dict]
+    inputs: list[dict] = Field(max_length=1000)
     variant: str = "live"
     ucb_alpha_multiplier: float = Field(default=1.0, allow_inf_nan=False)
     empirical_blend_offset: float = Field(default=0.0, allow_inf_nan=False)

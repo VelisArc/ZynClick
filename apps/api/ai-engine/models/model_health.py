@@ -20,7 +20,10 @@ def compute_model_health(calibration: dict) -> dict:
 
     # Freshness
     try:
-        age_h = (time.time() - datetime.fromisoformat(cal.get("updated_at", "")).replace(tzinfo=timezone.utc).timestamp()) / 3600
+        updated = datetime.fromisoformat(cal.get("updated_at", "").replace("Z", "+00:00"))
+        if updated.tzinfo is None:
+            updated = updated.replace(tzinfo=timezone.utc)
+        age_h = max(0, (time.time() - updated.timestamp()) / 3600)
     except Exception:
         age_h = 999
     cal_fresh = clamp(1 - age_h / 48, 0, 1)

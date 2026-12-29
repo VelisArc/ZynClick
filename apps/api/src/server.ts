@@ -19,7 +19,12 @@ import rtbRoutes from './routes/rtb.routes';
 import { ensureAdminAccountFromEnv } from './services/bootstrap.service';
 import { triggerOptimizerCalibrationMaintenance } from './services/optimizer-maintenance.service';
 import { triggerOfflineRetrainingWorker } from './services/optimizer-retraining-worker.service';
-import { triggerPlatformLifecycleMaintenance } from './services/platform-maintenance.service';
+import {
+    getPlatformMaintenanceStatus,
+    PLATFORM_MAINTENANCE_INTERVAL_MS,
+    triggerPlatformLifecycleMaintenance,
+} from './services/platform-maintenance.service';
+import { checkReadiness } from './services/readiness.service';
 import { rescanApprovedPublishersDue } from './services/publisher.service';
 import { closeKafkaProducer, initKafkaProducer } from './services/events.service';
 import {
@@ -237,6 +242,19 @@ let complianceMonitorTimer: NodeJS.Timeout | null = null;
 let complianceMonitorRunning = false;
 let optimizerCalibrationTimer: NodeJS.Timeout | null = null;
 let optimizerRetrainingTimer: NodeJS.Timeout | null = null;
+let platformMaintenanceTimer: NodeJS.Timeout | null = null;
+
+function startPlatformMaintenanceMonitor() {
+    if (platformMaintenanceTimer) return;
+    platformMaintenanceTimer = setInterval(() => {
+        if (!shuttingDown) {
+            void triggerPlatformLifecycleMaintenance({
+                onError: error => app.log.warn({ err: error }, 'Scheduled platform maintenance failed'),
+            });
+        }
+    }, PLATFORM_MAINTENANCE_INTERVAL_MS);
+    platformMaintenanceTimer.unref();
+}
 
 app.get('/login.html', async (request, reply) => {
     const publicBase = getPublicFrontendBaseUrl();
@@ -636,6 +654,16 @@ app.get('/health', async () => {
     };
 });
 
+// Liveness remains available during dependency outages. Readiness controls traffic admission.
+app.get('/ready', async (_request, reply) => {
+    if (shuttingDown) return reply.code(503).send({ ready: false });
+    const result = await checkReadiness();
+    return reply.code(result.ready ? 200 : 503).send({
+        ...result,
+        maintenance: getPlatformMaintenanceStatus(),
+    });
+});
+
 app.get('/', async () => {
     return {
         name: 'ZynClick Network API',
@@ -813,6 +841,7 @@ async function start() {
             }
 
             startComplianceMonitor();
+            startPlatformMaintenanceMonitor();
             startOptimizerCalibrationMonitor();
             startOptimizerOfflineRetrainingMonitor();
         }
@@ -843,6 +872,10 @@ async function shutdown(signal: NodeJS.Signals) {
         if (complianceMonitorTimer) {
             clearInterval(complianceMonitorTimer);
             complianceMonitorTimer = null;
+        }
+        if (platformMaintenanceTimer) {
+            clearInterval(platformMaintenanceTimer);
+            platformMaintenanceTimer = null;
         }
         if (optimizerCalibrationTimer) {
             clearInterval(optimizerCalibrationTimer);

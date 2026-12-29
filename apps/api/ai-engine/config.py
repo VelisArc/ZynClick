@@ -3,17 +3,21 @@ ZynClick AI Engine — Configuration
 Single source of truth for all hyperparameters & env vars.
 """
 import os
+import math
 from dotenv import load_dotenv
 
 load_dotenv()
 
 def _float(key: str, default: float) -> float:
-    try: return float(os.getenv(key, str(default)))
-    except: return default
+    try:
+        value = float(os.getenv(key, str(default)))
+        return value if math.isfinite(value) else default
+    except (ValueError, TypeError):
+        return default
 
 def _int(key: str, default: int) -> int:
     try: return int(os.getenv(key, str(default)))
-    except: return default
+    except (ValueError, TypeError): return default
 
 def _bool(key: str, default: bool = True) -> bool:
     return os.getenv(key, str(default)).lower() in ("true", "1", "yes")

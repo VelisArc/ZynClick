@@ -1,5 +1,7 @@
 # ZynClick development
 
+See [API operations](docs/operations.md) for readiness, lifecycle maintenance and release checks.
+
 For AWS deployment with the original UI and the Amplify-provided HTTPS URL, see [AWS Amplify setup](docs/aws-amplify-setup.md).
 
 The API, Next.js workspace and shared types use npm workspaces. Use Node.js 22.19 or newer and install dependencies from the repository root.

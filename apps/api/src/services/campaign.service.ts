@@ -1,3 +1,4 @@
+import { describeCampaignPacing } from '../utils/campaign-pacing';
 import {
     AdCategory,
     CampaignBillingModel,
@@ -1538,4 +1539,24 @@ export async function refreshActiveCampaignsCache() {
     await setCache(CAMPAIGNS_CACHE_KEY, filtered, 300);
 
     return filtered;
+}
+
+/** Read-only snapshot scoped to the owning advertiser. */
+export async function getAdvertiserCampaignPacing(campaignId: string, advertiserId: string) {
+    const campaign = await prisma.campaign.findFirst({
+        where: { id: campaignId, advertiser_id: advertiserId },
+        select: {
+            id: true, status: true, budget: true, spent: true,
+            start_date: true, end_date: true, schedule_mode: true,
+        },
+    });
+    if (!campaign) return null;
+    return {
+        campaign_id: campaign.id,
+        status: campaign.status,
+        schedule_mode: campaign.schedule_mode,
+        start_date: campaign.start_date,
+        end_date: campaign.end_date,
+        ...describeCampaignPacing(campaign),
+    };
 }

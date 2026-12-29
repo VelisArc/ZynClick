@@ -91,3 +91,15 @@ The optional Amplify Compose AI service runs privately under the `ai` profile. S
 The optional AI service stores DeepFM checkpoints in the `ai_weights` volume. Back up this volume with the database and use one writer per checkpoint path. For other deployments set `AI_WEIGHTS_PATH` to a writable persistent file.
 
 Optional AI gRPC binds to loopback by default. Non-local binds require the internal key and both `AI_GRPC_TLS_CERT` and `AI_GRPC_TLS_KEY`. When the key is configured, clients must send it as `x-zynclick-internal-key` gRPC metadata.
+
+## Campaign pacing diagnostics
+
+Advertisers can open Pacing from the campaign table. The authenticated
+`GET /api/campaigns/:id/pacing` endpoint returns an owner-scoped snapshot
+of budget, schedule progress, the live auction pacing multiplier, and
+applicable signals. Missing or unowned campaigns return 404.
+
+Schedule comparisons use a linear elapsed-time baseline. Open-ended or
+invalid schedules have no elapsed-time comparison. The multiplier is one
+input to auction ranking and does not guarantee delivery or forecast spend.
+The endpoint is read-only and does not pause or settle campaigns.

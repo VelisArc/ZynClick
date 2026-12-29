@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { verifyLedgerMetadata } from '../services/balance-audit.service';
+import { verifyLedgerMetadata } from '../services/payment-ledger.service';
 import { withLedgerMetadata } from '../services/payment-ledger.service';
 
 test('ledger metadata distinguishes legacy, valid and modified entries', () => {

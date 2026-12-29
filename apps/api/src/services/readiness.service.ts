@@ -20,11 +20,21 @@ type Readiness = {
     redis_required: boolean;
 };
 
+let databaseProbe: Promise<boolean> | null = null;
+
+function sharedDatabaseProbe(): Promise<boolean> {
+    if (!databaseProbe) {
+        databaseProbe = prisma.$queryRaw`SELECT 1`.then(() => true, () => false)
+            .finally(() => { databaseProbe = null; });
+    }
+    return databaseProbe;
+}
+
 async function checkDatabase(): Promise<boolean> {
     let timer: NodeJS.Timeout | undefined;
     try {
         return await Promise.race([
-            prisma.$queryRaw`SELECT 1`.then(() => true, () => false),
+            sharedDatabaseProbe(),
             new Promise<boolean>((resolve) => {
                 timer = setTimeout(() => resolve(false), timeoutMs);
                 timer.unref();

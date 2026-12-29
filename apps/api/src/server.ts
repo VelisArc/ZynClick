@@ -5,6 +5,7 @@ import multipart from '@fastify/multipart';
 import Fastify from 'fastify';
 import rawBody from 'fastify-raw-body';
 import adRoutes from './routes/ad.routes';
+import aiInternalRoutes from './routes/ai-internal.routes';
 import adminRoutes from './routes/admin.routes';
 import analyticsRoutes from './routes/analytics.routes';
 import authRoutes from './routes/auth.routes';
@@ -479,6 +480,7 @@ async function registerPlugins() {
 }
 
 async function registerRoutes() {
+    await app.register(aiInternalRoutes);
     await app.register(feedbackRoutes);
     await app.register(i18nRoutes);
     await app.register(authRoutes);

@@ -5,6 +5,8 @@ const usesD1 = process.env.DATABASE_PROVIDER?.trim().toLowerCase() === 'd1';
 
 function createD1PrismaClient(): PrismaClient {
     // Loaded only for D1 deployments. The generated client is built separately.
+    // D1 runtime is loaded only when the D1 provider is selected.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const runtime = require(path.resolve(__dirname, '../../../../deploy/d1/runtime.cjs')) as {
         createD1Client: (config: { accountId?: string; databaseId?: string; token?: string }) => PrismaClient;
     };

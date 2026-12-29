@@ -20,6 +20,7 @@ This setup runs a single-host backend with persistent Docker volumes. It incurs 
    ```
 
    The bootstrap script creates private random secrets in the ignored `deploy/amplify/.env`. Keep a secure backup. The `init` command is for the initial empty database. Review schema changes and back up the database before subsequent changes. No data-loss override is enabled.
+5. Check `https://YOUR_EC2_PUBLIC_DNS/health`. If TLS is not ready, inspect the Caddy logs and verify public DNS and ports 80/443. The stack exposes HTTPS through Caddy. Do not send credentials over plain HTTP.
 
 ## Subsequent backend releases
 

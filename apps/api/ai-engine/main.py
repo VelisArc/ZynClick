@@ -12,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, ValidationError, model_validator
 from contextlib import asynccontextmanager
 from config import AI_ENGINE_HOST, AI_ENGINE_PORT
+from utils.db import close_client
 import config as C
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(name)s] %(levelname)s: %(message)s")
@@ -36,6 +37,7 @@ async def lifespan(app: FastAPI):
     try:
         yield
     finally:
+        await close_client()
         if grpc_server is not None:
             await grpc_server.stop(5)
         logger.info("🛑 ZynClick AI Engine shutting down")

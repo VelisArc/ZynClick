@@ -10,7 +10,7 @@ from typing import Any
 
 import httpx
 
-from config import BACKEND_BASE_URL
+from config import BACKEND_BASE_URL, AI_INTERNAL_API_KEY
 
 logger = logging.getLogger(__name__)
 _client: httpx.AsyncClient | None = None
@@ -18,9 +18,13 @@ _client: httpx.AsyncClient | None = None
 
 def _get_client() -> httpx.AsyncClient:
     global _client
+    if len(AI_INTERNAL_API_KEY) < 32:
+        raise RuntimeError("AI_INTERNAL_API_KEY must contain at least 32 characters")
     if _client is None:
         _client = httpx.AsyncClient(
-            base_url=BACKEND_BASE_URL, timeout=30.0
+            base_url=BACKEND_BASE_URL, timeout=15.0, follow_redirects=False,
+            headers={"X-ZynClick-Internal-Key": AI_INTERNAL_API_KEY},
+            limits=httpx.Limits(max_connections=20, max_keepalive_connections=10),
         )
     return _client
 
@@ -29,14 +33,21 @@ async def proxy_request(
     method: str, path: str, *, json_body: dict | None = None
 ) -> Any:
     """Send an HTTP request to the Node.js backend and return parsed JSON."""
-    client = _get_client()
     try:
+        client = _get_client()
         resp = await client.request(method, path, json=json_body)
         resp.raise_for_status()
         return resp.json()
     except Exception as exc:
         logger.warning("DB proxy %s %s failed: %s", method, path, exc)
         return None
+
+
+async def close_client() -> None:
+    global _client
+    if _client is not None:
+        await _client.aclose()
+        _client = None
 
 
 async def get_impression_stats(since_iso: str) -> dict:
@@ -50,6 +61,8 @@ async def get_impression_stats(since_iso: str) -> dict:
 
 async def get_campaign_details(campaign_ids: list[str]) -> list[dict]:
     """Fetch campaign details from the backend."""
+    if not campaign_ids:
+        return []
     return await proxy_request(
         "POST",
         "/api/internal/ai/campaigns",

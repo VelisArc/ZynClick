@@ -31,6 +31,7 @@ AI_ENGINE_HOST = os.getenv("AI_ENGINE_HOST", "0.0.0.0")
 AI_ENGINE_PORT = _int("AI_ENGINE_PORT", 8100)
 REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379")
 BACKEND_BASE_URL = os.getenv("BACKEND_BASE_URL", "http://localhost:3000")
+AI_INTERNAL_API_KEY = os.getenv("AI_INTERNAL_API_KEY", "").strip()
 
 # ── CTR Model Hyperparameters ────────────────────────────────────
 BASE_LEARNING_RATE = 0.062

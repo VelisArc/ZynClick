@@ -13,19 +13,22 @@ Readiness probes the database and Redis, coalesces concurrent checks, and return
 Set `REQUIRE_REDIS_FOR_READINESS=true` where shared rate limits and caching are required.
 The Amplify backend Compose configuration enables it.
 
-Set `READINESS_TIMEOUT_MS` (250–10000, default 1500) and
-`READINESS_CACHE_MS` (250–30000, default 2000) to suit the database latency.
+Set `READINESS_TIMEOUT_MS` (250â€“10000, default 1500) and
+`READINESS_CACHE_MS` (250â€“30000, default 2000) to suit the database latency.
 The response includes the last maintenance outcome and omits customer data.
 
 ## Lifecycle maintenance
 
 Deposit expiration, campaign settlement and upload cleanup run on startup,
-on a periodic timer and opportunistically on API requests. The interval is
-controlled by `PLATFORM_MAINTENANCE_MIN_INTERVAL_MS` (10000–3600000,
+on a periodic timer. The interval is
+controlled by `PLATFORM_MAINTENANCE_MIN_INTERVAL_MS` (10000â€“3600000,
 default 60000). Independent jobs finish even if another job fails. Inspect
-`maintenance.failed_jobs` on the readiness response and API logs for errors.
+each `maintenance` jobï¿½s `last_outcome` and API logs for errors.
+Upload cleanup uses `UPLOAD_CLEANUP_INTERVAL_MS` (default 900000).
 Maintenance is coordinated within each process. Database updates must remain
 idempotent across replicas. Review storage retention settings before deployment.
+
+For subsequent EC2 releases, use `sh deploy/amplify/deploy.sh` after updating the clean main checkout.
 
 ## AI service
 
@@ -40,9 +43,6 @@ Build the API and web workspaces using the root lockfile. Back up the database
 before schema changes. In the Amplify backend deployment, check Compose service
 health and the public HTTPS `/health` and `/ready` endpoints after rollout.
 Retain the previous image and database backup for recovery.
-For subsequent EC2 backend releases, use `sh deploy/amplify/deploy.sh` on the
-updated backend checkout. See the AWS Amplify setup guide for prerequisites and
-rollback behavior.
 
 Set `RELEASE_REVISION` to the deployed Git commit. After rollout, set
 `PRODUCTION_API_URL` to the public HTTPS API base and `EXPECTED_RELEASE_REVISION`
@@ -69,3 +69,9 @@ Retention settings still determine when terminal and orphaned assets may be remo
 ## Proxy and analytics
 
 Set TRUST_PROXY to the trusted ingress addresses or CIDRs. The API defaults to private, loopback and link-local proxies. Daily campaign reports use UTC calendar days. Rate limiting uses bounded local counters when Redis is unavailable.
+
+## Private AI bridge
+
+Set the same randomly generated AI_INTERNAL_API_KEY (at least 32 characters) on the API and AI engine. Set BACKEND_BASE_URL on the AI engine to the API origin. Use TLS outside a trusted private network. The bridge returns 503 until configured and accepts only the dedicated key. Keep it out of browser configuration and logs. The Amplify Compose API accepts the optional key from its private environment file.
+
+The bridge exposes bounded campaign and feedback reads, aggregate impression statistics, and validated optimizer event and snapshot writes. The Python client closes its connection pool on shutdown.

@@ -8,14 +8,14 @@ Readiness probes the database and Redis, coalesces concurrent checks, and return
 Set `REQUIRE_REDIS_FOR_READINESS=true` where shared rate limits and caching are required.
 The Amplify backend Compose configuration enables it.
 
-Set `READINESS_TIMEOUT_MS` (100–30000, default 2000) and
+Set `READINESS_TIMEOUT_MS` (250–10000, default 1500) and
 `READINESS_CACHE_MS` (250–30000, default 2000) to suit the database latency.
 The response includes the last maintenance outcome and omits customer data.
 
 ## Lifecycle maintenance
 
 Deposit expiration, campaign settlement and upload cleanup run on startup,
-on a periodic timer. The interval is
+on a periodic timer and opportunistically on API requests. The interval is
 controlled by `PLATFORM_MAINTENANCE_MIN_INTERVAL_MS` (10000–3600000,
 default 60000). Independent jobs finish even if another job fails. Inspect
 `maintenance.failed_jobs` on the readiness response and API logs for errors.
@@ -36,27 +36,28 @@ before schema changes. In the Amplify backend deployment, check Compose service
 health and the public HTTPS `/health` and `/ready` endpoints after rollout.
 Retain the previous image and database backup for recovery.
 
-## Proxy and rate limits
+Set `RELEASE_REVISION` to the deployed Git commit. After rollout, set
+`PRODUCTION_API_URL` to the public HTTPS API base and `EXPECTED_RELEASE_REVISION`
+to that commit, then run `npm run verify:production`. The command checks liveness,
+readiness and the reported revision with bounded retries. An omitted expected
+revision checks availability only.
 
-The API trusts loopback, link-local and private network proxies by default. Set `TRUST_PROXY` to the actual trusted proxy addresses or CIDRs for other topologies. Restrict direct API access and ensure the ingress overwrites untrusted forwarding headers.
+## Optimizer replay and financial integrity
 
-Rate limits use atomic Redis windows when available. During a Redis outage each process uses bounded local counters. New addresses share an overflow counter at capacity.
+Optimizer replay claims a signal before training and acknowledges it after the
+shared model update. Expired claims are recovered after five minutes. Failed
+signals are retried up to three times and then retained in a bounded dead-letter
+list. Replay is at-least-once, so a crash after training can repeat an update.
+The Redis scripts require a single Redis instance. Monitor pending claims and
+dead-letter depth in optimizer diagnostics.
 
-## Analytics
+Balance integrity diagnostics verify the checksum of ledger metadata when present.
+Legacy entries without a checksum remain supported. The checksum detects accidental
+changes and is not a cryptographic signature. Investigate mismatches before adjusting balances.
 
-Campaign daily reports use UTC calendar days, including the current day. Aggregation occurs in the database for PostgreSQL and D1. Validate reporting against the deployed database before enabling billing traffic.
+Upload cleanup includes nested creative assets and rotates its directory scan.
+Retention settings still determine when terminal and orphaned assets may be removed.
 
-## Billing integrity reviews
+## Proxy and analytics
 
-Administrators can inspect balances using `GET /api/admin/billing/integrity`.
-Use `limit` (1–20) and the returned `next_cursor` as `after` to continue.
-The page scan checks up to 5,000 entries per account. For a larger account,
-use `GET /api/admin/billing/integrity/:id` for a scan of up to 20,000 entries.
-
-Results report `matched`, `review`, `incomplete`, or
-`changed_during_scan`. Only a complete, stable scan includes balance totals.
-A review may indicate a balance discrepancy or invalid metadata hash. Legacy
-entries without hashes are counted separately. Hashes detect inconsistent
-metadata and do not authenticate records. The scan is read-only and its
-before/after checks are best effort. Confirm discrepancies against a consistent
-database snapshot before making any financial adjustment.
+Set TRUST_PROXY to the trusted ingress addresses or CIDRs. The API defaults to private, loopback and link-local proxies. Daily campaign reports use UTC calendar days. Rate limiting uses bounded local counters when Redis is unavailable.

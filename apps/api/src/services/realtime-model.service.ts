@@ -4,7 +4,7 @@ import { AdCategory, DeviceTarget, InventoryPlatform, Prisma } from '@prisma/cli
 import { Agent } from 'undici';
 import prisma from '../lib/prisma';
 import { CreativeMode, CREATIVE_MODE_IMAGE_ONLY } from '../constants/campaign';
-import { getCache, setCache } from '../lib/redis';
+import { getCache, redis, setCache } from '../lib/redis';
 
 const MODEL_CACHE_KEY = 'realtime_ctr_model_v2';
 const MODEL_CALIBRATION_KEY = 'realtime_ctr_calibration_v2';
@@ -148,6 +148,8 @@ export interface RealtimeModelScoreOptions {
 }
 
 export interface RealtimeModelTrainingOptions {
+    /** Propagate local model failures to durable workers so they can retry. */
+    strict?: boolean;
     learningRateMultiplier?: number;
 }
 
@@ -898,7 +900,7 @@ async function loadModelState(): Promise<RealtimeModelState> {
     const created = await bootstrapModelStateFromHistory();
     inMemoryState = created;
     inMemoryLoadedAtMs = now;
-    await setCache(MODEL_CACHE_KEY, created, MODEL_TTL_SECONDS);
+    // Training initializes shared state through compare-and-set.
     return created;
 }
 
@@ -910,7 +912,7 @@ async function persistModelState(state: RealtimeModelState): Promise<void> {
     }
     inMemoryState = state;
     inMemoryLoadedAtMs = Date.now();
-    await setCache(MODEL_CACHE_KEY, state, MODEL_TTL_SECONDS);
+    // Local fallback must not overwrite shared state when Redis reconnects.
 }
 
 async function loadCalibrationProfile(): Promise<RealtimeModelCalibrationProfile> {
@@ -1328,14 +1330,9 @@ export async function scoreCampaignBatch(
     return result;
 }
 
-export async function trainRealtimeModel(
-    signal: RealtimeModelSignal,
-    options?: RealtimeModelTrainingOptions
-): Promise<void> {
-    try {
-        // ── INDUSTRY STANDARD: Train DeepCTR-Torch (Python AI Engine) ──
+function notifyAiEngine(signal: RealtimeModelSignal, options?: RealtimeModelTrainingOptions): void {
         const aiEngineUrl = process.env.AI_ENGINE_URL || 'http://127.0.0.1:8100';
-        fetch(`${aiEngineUrl}/api/ai/train`, {
+        void fetch(`${aiEngineUrl}/api/ai/train`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -1353,15 +1350,52 @@ export async function trainRealtimeModel(
                 ip: signal.ip || "unknown"
             }),
             signal: AbortSignal.timeout(200), // Fire and forget with low timeout
-        }).catch(() => { /* Silent fail */ });
+        }).catch(() => { /* The local model remains available when the AI engine is offline. */ });
+}
+
+export async function trainRealtimeModel(
+    signal: RealtimeModelSignal,
+    options?: RealtimeModelTrainingOptions
+): Promise<void> {
+    try {
 
         // ── FALLBACK & REDUNDANCY: Train Legacy TS Model ──
+        if (redis.status === 'ready') {
+            // Compare-and-set prevents concurrent replicas from overwriting each other's updates.
+            const compareAndSet = `
+local current = redis.call('GET', KEYS[1]) or ''
+if current ~= ARGV[1] then return 0 end
+redis.call('SET', KEYS[1], ARGV[2], 'EX', ARGV[3])
+return 1`;
+            for (let attempt = 0; attempt < 5; attempt += 1) {
+                const raw = await redis.get(MODEL_CACHE_KEY);
+                const state = raw ? migrateState(JSON.parse(raw) as RealtimeModelState)
+                    : await bootstrapModelStateFromHistory();
+                applyTimeDecay(state);
+                updateModelState(state, signal, options?.learningRateMultiplier);
+                state.version = MODEL_STATE_VERSION;
+                state.updated_at = new Date().toISOString();
+                if (!state.last_decay_at) state.last_decay_at = state.updated_at;
+                const saved = await redis.eval(compareAndSet, 1, MODEL_CACHE_KEY, raw || '',
+                    JSON.stringify(state), MODEL_TTL_SECONDS);
+                if (Number(saved) === 1) {
+                    inMemoryState = state;
+                    inMemoryLoadedAtMs = Date.now();
+                    notifyAiEngine(signal, options);
+                    return;
+                }
+            }
+            throw new Error('Concurrent optimizer updates exceeded retry limit');
+        }
+        if (options?.strict) throw new Error('Shared optimizer state is unavailable');
         const modelState = await loadModelState();
         applyTimeDecay(modelState);
         updateModelState(modelState, signal, options?.learningRateMultiplier);
         await persistModelState(modelState);
-    } catch {
-        // Model training is best-effort and should never fail request flow.
+        notifyAiEngine(signal, options);
+    } catch (error) {
+        if (options?.strict) throw error;
+        // Request-path training remains best-effort.
     }
 }
 

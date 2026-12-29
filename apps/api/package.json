@@ -16,7 +16,7 @@
         "verify:prod": "npm run typecheck && npm run build",
         "smoke:runtime": "node ../../deploy/runtime-smoke.mjs",
         "verify:runtime": "npm run typecheck && npm run lint && npm run build && npm run smoke:runtime",
-        "test": "tsx --test src/tests/ad_pipeline.test.ts src/tests/helpers.test.ts src/tests/public-web-fetch.test.ts src/tests/operations.test.ts src/tests/balance-audit.test.ts",
+        "test": "tsx --test src/tests/ad_pipeline.test.ts src/tests/helpers.test.ts src/tests/public-web-fetch.test.ts src/tests/operational-integrity.test.ts src/tests/operations.test.ts",
         "start": "node ../../deploy/d1/migrate.mjs && node dist/server.js",
         "hooks:install": "git -C .. config core.hooksPath .githooks",
         "db:migrate": "prisma migrate dev",

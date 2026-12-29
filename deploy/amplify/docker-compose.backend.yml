@@ -45,6 +45,7 @@ services:
         condition: service_healthy
     environment:
       NODE_ENV: production
+      RELEASE_REVISION: ${RELEASE_REVISION:-}
       HOST: 0.0.0.0
       PORT: 3000
       DATABASE_URL: postgresql://zynclick:${DB_PASSWORD}@postgres:5432/zynclick

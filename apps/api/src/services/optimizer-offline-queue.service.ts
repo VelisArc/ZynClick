@@ -1,5 +1,7 @@
-import { randomUUID } from 'node:crypto';
 import { redis } from '../lib/redis';
+import {
+    claimOptimizerWork, finishOptimizerWork, nextOptimizerAttempt, recoverOptimizerClaims,
+} from './optimizer-work-queue';
 import {
     trainRealtimeModel,
     type RealtimeModelSignal,
@@ -39,6 +41,9 @@ export type OptimizerOfflineQueueSummary = {
     source: string;
     processed: number;
     failed: number;
+    recovered: number;
+    retried: number;
+    dead_lettered: number;
     queue_depth: number;
     batch_size: number;
     replay_learning_multiplier: number;
@@ -55,7 +60,7 @@ function isRealtimeModelSignal(value: unknown): value is RealtimeModelSignal {
     }
 
     const record = value as Record<string, unknown>;
-    const label = Number(record.label);
+    const label = record.label;
     return (
         typeof record.campaignId === 'string' &&
         typeof record.campaignCategory === 'string' &&
@@ -87,165 +92,117 @@ export async function queueOptimizerTrainingSignal(
     };
 
     try {
-        // Keep the queue bounded atomically across concurrent API replicas.
-        await redis.multi()
+        const result = await redis.multi()
             .rpush(OFFLINE_QUEUE_KEY, JSON.stringify(payload))
-            .ltrim(OFFLINE_QUEUE_KEY, -OFFLINE_QUEUE_MAX_ITEMS, -1)
-            .exec().then((results) => {
-                if (!results || results.some(([error]) => error)) {
-                    throw new Error('Optimizer queue transaction failed');
-                }
-            });
+            .ltrim(OFFLINE_QUEUE_KEY, -OFFLINE_QUEUE_MAX_ITEMS, -1).exec();
+        if (!result || result.some(([error]) => error)) return false;
         return true;
     } catch {
         return false;
     }
 }
 
-
-// Redis leases keep popped signals recoverable until training has finished.
-// Delivery is at least once. A worker crash after training can replay a signal.
-const PROCESSING_KEY = 'optimizer:offline-training:processing:v1';
-const LEASES_KEY = 'optimizer:offline-training:leases:v1';
-const DEAD_KEY = 'optimizer:offline-training:dead:v1';
-const LEASE_MS = Math.max(30000, Math.min(3600000,
-    Number.parseInt(process.env.OPTIMIZER_QUEUE_LEASE_MS || '300000', 10) || 300000));
-const MAX_ATTEMPTS = Math.max(1, Math.min(10,
-    Number.parseInt(process.env.OPTIMIZER_QUEUE_MAX_ATTEMPTS || '3', 10) || 3));
-const DEAD_LIMIT = 1000;
-
-// Redis TIME avoids lease disagreements between API replicas.
-const QUEUE_LUA = `
-local function nowms()
-    local t = redis.call('TIME')
-    return tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
-end
-local function requeue(entry, maxAttempts, queueLimit, deadLimit)
-    if entry.attempts >= maxAttempts then
-        redis.call('RPUSH', KEYS[4], entry.payload)
-        redis.call('LTRIM', KEYS[4], -deadLimit, -1)
-        return 'dead'
-    end
-    redis.call('RPUSH', KEYS[1], cjson.encode({
-        _zynclick_queue = 1, payload = entry.payload, attempts = entry.attempts
-    }))
-    redis.call('LTRIM', KEYS[1], -queueLimit, -1)
-    return 'requeued'
-end
-`;
-const CLAIM_LUA = QUEUE_LUA + `
-local raw = redis.call('LPOP', KEYS[1])
-if not raw then return nil end
-local payload = raw
-local attempts = 0
-local ok, decoded = pcall(cjson.decode, raw)
-if ok and type(decoded) == 'table' and decoded._zynclick_queue == 1
-    and type(decoded.payload) == 'string' then
-    payload = decoded.payload
-    attempts = tonumber(decoded.attempts) or 0
-end
-attempts = attempts + 1
-redis.call('HSET', KEYS[2], ARGV[1], cjson.encode({payload = payload, attempts = attempts}))
-redis.call('ZADD', KEYS[3], nowms() + tonumber(ARGV[2]), ARGV[1])
-return {payload, tostring(attempts)}
-`;
-const FINISH_LUA = QUEUE_LUA + `
-local raw = redis.call('HGET', KEYS[2], ARGV[1])
-if not raw then return 'missing' end
-local result = 'acked'
-if ARGV[2] == 'failed' then
-    result = requeue(cjson.decode(raw), tonumber(ARGV[3]), tonumber(ARGV[4]), tonumber(ARGV[5]))
-end
-redis.call('HDEL', KEYS[2], ARGV[1])
-redis.call('ZREM', KEYS[3], ARGV[1])
-return result
-`;
-const RECOVER_LUA = QUEUE_LUA + `
-local ids = redis.call('ZRANGEBYSCORE', KEYS[3], '-inf', nowms(), 'LIMIT', 0, ARGV[1])
-local recovered = 0
-local dead = 0
-for _, id in ipairs(ids) do
-    local raw = redis.call('HGET', KEYS[2], id)
-    if raw then
-        local result = requeue(cjson.decode(raw), tonumber(ARGV[2]), tonumber(ARGV[3]), tonumber(ARGV[4])
-        if result == 'dead' then dead = dead + 1 else recovered = recovered + 1 end
-    end
-    redis.call('HDEL', KEYS[2], id)
-    redis.call('ZREM', KEYS[3], id)
-end
-return {recovered, dead}
-`;
-const RENEW_LUA = QUEUE_LUA + `
-if redis.call('HEXISTS', KEYS[2], ARGV[1]) == 0 then return 0 end
-redis.call('ZADD', KEYS[3], nowms() + tonumber(ARGV[2]), ARGV[1])
-return 1
-`;
-const queueKeys = [OFFLINE_QUEUE_KEY, PROCESSING_KEY, LEASES_KEY, DEAD_KEY];
-function queueEval(script: string, ...args: (string | number)[]) {
-    return redis.eval(script, queueKeys.length, ...queueKeys, ...args);
-}
 export async function drainOptimizerTrainingQueue(options?: {
     batchSize?: number;
     source?: string;
 }): Promise<OptimizerOfflineQueueSummary> {
     const source = String(options?.source || 'interval').trim() || 'interval';
-    const batchSize = Math.max(1, Math.min(
-        Number.parseInt(String(options?.batchSize || OFFLINE_QUEUE_BATCH_SIZE), 10) ||
-            OFFLINE_QUEUE_BATCH_SIZE,
-        OFFLINE_QUEUE_BATCH_SIZE
-    ));
-    const summary: OptimizerOfflineQueueSummary = {
-        source, processed: 0, failed: 0, queue_depth: 0, batch_size: batchSize,
-        replay_learning_multiplier: OFFLINE_QUEUE_REPLAY_LEARNING_MULTIPLIER,
-        drained_at: new Date().toISOString(),
-    };
-    if (!isRedisReady()) return summary;
+    const batchSize = Math.max(
+        1,
+        Math.min(
+            Number.parseInt(String(options?.batchSize || OFFLINE_QUEUE_BATCH_SIZE), 10) ||
+                OFFLINE_QUEUE_BATCH_SIZE,
+            OFFLINE_QUEUE_BATCH_SIZE
+        )
+    );
+    const drainedAt = new Date().toISOString();
 
-    await queueEval(RECOVER_LUA, batchSize, MAX_ATTEMPTS, OFFLINE_QUEUE_MAX_ITEMS, DEAD_LIMIT);
-    for (let index = 0; index < batchSize; index++) {
-        const token = randomUUID();
-        const claim = await queueEval(CLAIM_LUA, token, LEASE_MS) as [string, string] | null;
-        if (!claim) break;
-        const renewal = setInterval(() => {
-            void queueEval(RENEW_LUA, token, LEASE_MS).catch(() => {});
-        }, Math.floor(LEASE_MS / 3));
-        renewal.unref();
-        let outcome: 'success' | 'failed' = 'failed';
-        try {
-            const parsed = JSON.parse(claim[0]) as QueuedOptimizerTrainingSignal;
-            if (!isRealtimeModelSignal(parsed)) throw new Error('Invalid training signal');
-            await trainRealtimeModel({
-                campaignId: parsed.campaignId,
-                campaignCategory: parsed.campaignCategory,
-                adUnitCategory: parsed.adUnitCategory,
-                interests: parsed.interests,
-                deviceTarget: parsed.deviceTarget,
-                platform: parsed.platform,
-                creativeMode: parsed.creativeMode,
-                label: parsed.label,
-            }, { learningRateMultiplier: OFFLINE_QUEUE_REPLAY_LEARNING_MULTIPLIER });
-            outcome = 'success';
-            summary.processed++;
-        } catch {
-            summary.failed++;
-        } finally {
-            clearInterval(renewal);
-        }
-        // If acknowledgement fails, the lease remains recoverable by another worker.
-        await queueEval(FINISH_LUA, token, outcome, MAX_ATTEMPTS, OFFLINE_QUEUE_MAX_ITEMS, DEAD_LIMIT);
+    if (!isRedisReady()) {
+        return {
+            source,
+            processed: 0,
+            failed: 0,
+            recovered: 0,
+            retried: 0,
+            dead_lettered: 0,
+            queue_depth: 0,
+            batch_size: batchSize,
+            replay_learning_multiplier: OFFLINE_QUEUE_REPLAY_LEARNING_MULTIPLIER,
+            drained_at: drainedAt,
+        };
     }
-    summary.queue_depth = Number(await redis.llen(OFFLINE_QUEUE_KEY));
+
+    const recovered = await recoverOptimizerClaims();
+    let processed = 0;
+    let failed = 0;
+    let retried = 0;
+    let deadLettered = 0;
+    for (let index = 0; index < batchSize; index += 1) {
+        const claim = await claimOptimizerWork();
+        if (!claim) break;
+        try {
+            const parsed = JSON.parse(claim.raw) as QueuedOptimizerTrainingSignal;
+            if (!isRealtimeModelSignal(parsed)) {
+                throw new Error('Invalid optimizer signal');
+            }
+            await trainRealtimeModel(
+                {
+                    campaignId: parsed.campaignId,
+                    campaignCategory: parsed.campaignCategory,
+                    adUnitCategory: parsed.adUnitCategory,
+                    interests: parsed.interests,
+                    deviceTarget: parsed.deviceTarget,
+                    platform: parsed.platform,
+                    creativeMode: parsed.creativeMode,
+                    label: parsed.label,
+                },
+                { learningRateMultiplier: OFFLINE_QUEUE_REPLAY_LEARNING_MULTIPLIER, strict: true }
+            );
+        } catch {
+            failed += 1;
+            const next = nextOptimizerAttempt(claim.raw);
+            if (await finishOptimizerWork(claim.id, next.outcome, next.payload)) {
+                if (next.outcome === 'retry') retried += 1;
+                else deadLettered += 1;
+            }
+            continue;
+        }
+        // An acknowledgement failure leaves the claim recoverable after its visibility timeout.
+        if (await finishOptimizerWork(claim.id, 'ack')) processed += 1;
+    }
+
+    const queueDepth = await redis.llen(OFFLINE_QUEUE_KEY).catch(() => 0);
+    const summary: OptimizerOfflineQueueSummary = {
+        source,
+        processed,
+        failed,
+        recovered,
+        retried,
+        dead_lettered: deadLettered,
+        queue_depth: Number(queueDepth || 0),
+        batch_size: batchSize,
+        replay_learning_multiplier: OFFLINE_QUEUE_REPLAY_LEARNING_MULTIPLIER,
+        drained_at: drainedAt,
+    };
+
     try {
-        await redis.set(OFFLINE_QUEUE_SUMMARY_KEY, JSON.stringify(summary),
-            'EX', OFFLINE_QUEUE_SUMMARY_TTL_SECONDS);
+        await redis.set(
+            OFFLINE_QUEUE_SUMMARY_KEY,
+            JSON.stringify(summary),
+            'EX',
+            OFFLINE_QUEUE_SUMMARY_TTL_SECONDS
+        );
     } catch {
         // Best-effort summary persistence.
     }
+
     return summary;
 }
 
 export async function getOptimizerOfflineQueueDiagnostics(): Promise<{
     queue_depth: number;
+    pending_claims: number;
+    dead_letter_depth: number;
     max_items: number;
     batch_size: number;
     replay_learning_multiplier: number;
@@ -254,6 +211,8 @@ export async function getOptimizerOfflineQueueDiagnostics(): Promise<{
     if (!isRedisReady()) {
         return {
             queue_depth: 0,
+            pending_claims: 0,
+            dead_letter_depth: 0,
             max_items: OFFLINE_QUEUE_MAX_ITEMS,
             batch_size: OFFLINE_QUEUE_BATCH_SIZE,
             replay_learning_multiplier: OFFLINE_QUEUE_REPLAY_LEARNING_MULTIPLIER,
@@ -261,9 +220,11 @@ export async function getOptimizerOfflineQueueDiagnostics(): Promise<{
         };
     }
 
-    const [queueDepth, lastDrainRaw] = await Promise.all([
+    const [queueDepth, lastDrainRaw, pendingClaims, deadLetterDepth] = await Promise.all([
         redis.llen(OFFLINE_QUEUE_KEY).catch(() => 0),
         redis.get(OFFLINE_QUEUE_SUMMARY_KEY).catch(() => null),
+        redis.zcard('optimizer:offline-training:deadlines:v1').catch(() => 0),
+        redis.llen('optimizer:offline-training:dead:v1').catch(() => 0),
     ]);
 
     let lastDrain: OptimizerOfflineQueueSummary | null = null;
@@ -277,6 +238,8 @@ export async function getOptimizerOfflineQueueDiagnostics(): Promise<{
 
     return {
         queue_depth: Number(queueDepth || 0),
+        pending_claims: pendingClaims,
+        dead_letter_depth: deadLetterDepth,
         max_items: OFFLINE_QUEUE_MAX_ITEMS,
         batch_size: OFFLINE_QUEUE_BATCH_SIZE,
         replay_learning_multiplier: OFFLINE_QUEUE_REPLAY_LEARNING_MULTIPLIER,

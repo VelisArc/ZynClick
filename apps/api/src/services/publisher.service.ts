@@ -2607,11 +2607,12 @@ export async function rescanPublisherCompliance(
     };
 }
 
+let lastComplianceScanId: string | null = null;
+
 export async function rescanApprovedPublishersDue(limit: number = 10) {
     const maxLimit = Math.min(Math.max(limit, 1), 50);
     const dueBefore = new Date(Date.now() - WEBSITE_COMPLIANCE_RECHECK_HOURS * 60 * 60 * 1000);
-    const publishers = await prisma.publisher.findMany({
-        where: {
+    const due = {
             is_archived: false,
             status: PublisherStatus.APPROVED,
             verified_at: { not: null },
@@ -2619,13 +2620,19 @@ export async function rescanApprovedPublishersDue(limit: number = 10) {
                 { auto_verification_checked_at: null },
                 { auto_verification_checked_at: { lt: dueBefore } },
             ],
-        },
-        orderBy: [{ auto_verification_checked_at: 'asc' }, { verified_at: 'asc' }],
+    };
+    const fetchBatch = (after: string | null) => prisma.publisher.findMany({
+        where: { ...due, ...(after ? { id: { gt: after } } : {}) },
+        orderBy: { id: 'asc' },
         take: maxLimit,
         select: {
             id: true,
         },
     });
+    // A failing site must not permanently occupy the first batch of every sweep.
+    let publishers = await fetchBatch(lastComplianceScanId);
+    if (!publishers.length && lastComplianceScanId) publishers = await fetchBatch(null);
+    lastComplianceScanId = publishers[publishers.length - 1]?.id || null;
 
     const results = [];
     for (const publisher of publishers) {

@@ -724,6 +724,7 @@ function shouldAutoLogoutOn401(payload){
 }
 async function request(path,opt={}){
  const method=opt.method||'GET';
+ const canRetry=['GET','HEAD','OPTIONS'].includes(method.toUpperCase());
  const auth=opt.auth!==false;
  const headers={...(opt.headers||{})};
  let body;
@@ -770,7 +771,7 @@ async function request(path,opt={}){
     err.payload=payload;
     err.status=res.status;
     err.apiBase=base;
-    if(index<candidateList.length-1&&shouldRetryApiResponse(path,res,contentType,payload)){
+    if(canRetry&&index<candidateList.length-1&&shouldRetryApiResponse(path,res,contentType,payload)){
      lastError=err;
      continue;
     }
@@ -782,7 +783,7 @@ async function request(path,opt={}){
    }
    return payload;
   }catch(error){
-   if(index<candidateList.length-1&&isNetworkFetchError(error)){
+   if(canRetry&&index<candidateList.length-1&&isNetworkFetchError(error)){
     lastError=error;
     continue;
    }

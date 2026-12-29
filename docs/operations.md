@@ -1,5 +1,27 @@
 # API operations
 
+## Cashfree withdrawal recovery
+
+Withdrawal requests reserve the wallet balance and persist the payout intent
+before submitting the transfer. Clients should send an `Idempotency-Key`
+containing 8–128 letters, digits, underscores or hyphens. Reuse the same key
+and request details after a timeout. A new key creates a new withdrawal.
+The dashboard retains the key in session storage until it receives a response.
+
+The maintenance worker checks pending transfers after two minutes using the
+original transfer ID. New durable intents can be submitted again with the
+same ID if the provider reports it missing. Existing pending transfers are
+queried without automatic resubmission. Provider errors leave the reservation
+pending for reconciliation. Confirmed failure or reversal restores the wallet
+once. Configure Cashfree credentials and the payout base URL before enabling
+withdrawals. Keep Redis available for reconciliation leases.
+
+Admins can inspect `GET /api/admin/operations/payouts` and trigger a bounded
+pass with `POST /api/admin/operations/payouts/reconcile`. Investigate old
+pending records against the provider dashboard before making manual adjustments.
+Never create a replacement transfer with a new ID while the original is uncertain.
+See [Cashfree transfer status](https://cashfreepayments-d00050e9.mintlify.dev/docs/api-reference/payouts/v2/transfers-v2/get-transfer-status-v2).
+
 ## Delivery event pipeline
 
 Set `KAFKA_ENABLED=true` and `KAFKA_BROKERS` to enable the delivery stream.

@@ -1,13 +1,14 @@
 import { settleExpiredCampaigns } from './campaign.service';
 import { expireStalePendingDepositOrders } from './payment-maintenance.service';
 import { cleanupInactiveUploadAssets } from './upload-asset-lifecycle.service';
+import { reconcileCashfreePayouts } from './cashfree-payout.service';
 
 function intervalMs(value: string | undefined, fallback: number): number {
     const parsed = Number(value);
     return value && Number.isSafeInteger(parsed) && parsed >= 10000 ? parsed : fallback;
 }
 
-type JobName = 'pending_deposits' | 'elapsed_campaigns' | 'upload_assets';
+type JobName = 'pending_deposits' | 'elapsed_campaigns' | 'upload_assets' | 'cashfree_payouts';
 type JobState = {
     running: boolean;
     last_started_at: string | null;
@@ -35,6 +36,10 @@ const makeJob = (interval: number, run: Job['run']): Job => ({
 });
 const jobs: Record<JobName, Job> = {
     pending_deposits: makeJob(sweepInterval, () => expireStalePendingDepositOrders()),
+    cashfree_payouts: makeJob(sweepInterval, async () => {
+        const result = await reconcileCashfreePayouts();
+        if (result.errors) throw new Error(`${result.errors} Cashfree payout reconciliation errors`);
+    }),
     elapsed_campaigns: makeJob(sweepInterval, () => settleExpiredCampaigns()),
     upload_assets: makeJob(uploadInterval, () => cleanupInactiveUploadAssets()),
 };

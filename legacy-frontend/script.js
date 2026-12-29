@@ -7170,9 +7170,19 @@ function bindPaymentsPage(){
   const withdrawable=Number(state.payments.withdrawable_balance||0);
   if(!Number.isFinite(amount)||amount<minimum)return toast(`Minimum withdrawal is ${inr(minimum)}.`);
   if(!Boolean(state.payments?.provider_diagnostics?.cashfree?.ready))return toast('Cashfree production payout configuration is not ready yet.');
-  if(amount>withdrawable)return toast(`Insufficient withdrawable balance. Available: ${inr(withdrawable)}.`);
+  const button=document.getElementById('withdrawBtn');
+  if(button?.disabled)return;
+  const storageKey='zynclick:withdrawal:'+String(state.user?.id||'account')+':'+amount;
+  let attempt;
   try{
-   const response=extractData(await request('/api/payments/withdraw',{method:'POST',body:{amount}}));
+   attempt=sessionStorage.getItem(storageKey);
+   if(!attempt&&amount>withdrawable)return toast(`Insufficient withdrawable balance. Available: ${inr(withdrawable)}.`);
+   if(!attempt){attempt=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');sessionStorage.setItem(storageKey,attempt);}
+  }catch{return toast('Secure withdrawal retry storage is unavailable.');}
+  if(button)button.disabled=true;
+  try{
+   const response=extractData(await request('/api/payments/withdraw',{method:'POST',body:{amount},headers:{'Idempotency-Key':attempt}}));
+   sessionStorage.removeItem(storageKey);
    const requested=Number(response?.requested_amount||amount);
    const fee=Number(response?.maintenance_fee||0);
    const net=Number(response?.net_payout||Math.max(0,requested-fee));
@@ -7182,7 +7192,8 @@ function bindPaymentsPage(){
    toast(`Withdrawal ${payoutState}. Requested ${inr(requested)}${feeText}, Net ${inr(net)}. Provider: ${payoutStatus}.`);
    if(withdrawAmountInput instanceof HTMLInputElement)withdrawAmountInput.value='';
    await loadPayments();
-  }catch(err){toast(errMsg(err));}
+  }catch(err){toast(errMsg(err)+' Retry this amount to check the same withdrawal.');}
+  finally{if(button)button.disabled=false;}
  });
  startPageAutoRefresh(()=>refreshPayments({silent:true,reconcile:false}));
 }

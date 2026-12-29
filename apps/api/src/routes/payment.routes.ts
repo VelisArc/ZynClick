@@ -15,6 +15,7 @@ import { JWTPayload, requirePublisher } from '../middleware/auth';
 import { validateBody, validateParams, validateQuery } from '../middleware/validate';
 import { writeAuditLog } from '../services/audit.service';
 import { handleAccountDeletionPayoutUpdate } from '../services/account-deletion.service';
+import { applyCashfreePayout, cashfreeState, isCashfreePayoutConfigured, submitCashfreePayout } from '../services/cashfree-payout.service';
 import {
     buildRetentionUntil,
     withLedgerMetadata,
@@ -274,7 +275,7 @@ function parseWebhookTimestampMs(raw?: string): number | null {
 }
 
 type PaymentMethodPayload = z.infer<typeof createPaymentMethodSchema>;
-type CashfreeTransferState = 'PENDING' | 'SUCCESS' | 'FAILED';
+
 
 function hasConfiguredSecret(value: string | undefined): boolean {
     const normalized = String(value || '').trim();
@@ -415,42 +416,6 @@ function resolveRetentionUntilFromNotes(notes: Record<string, unknown>, fallback
         return existing;
     }
     return fallback;
-}
-
-function getCashfreeTransferState(params: {
-    status?: unknown;
-    statusCode?: unknown;
-    eventType?: unknown;
-}): CashfreeTransferState {
-    const status = String(params.status || '')
-        .trim()
-        .toUpperCase();
-    const statusCode = String(params.statusCode || '')
-        .trim()
-        .toUpperCase();
-    const eventType = String(params.eventType || '')
-        .trim()
-        .toUpperCase();
-
-    if (
-        (status === 'SUCCESS' && statusCode === 'COMPLETED') ||
-        eventType === 'TRANSFER_SUCCESS' ||
-        eventType === 'TRANSFER_ACKNOWLEDGED'
-    ) {
-        return 'SUCCESS';
-    }
-
-    if (
-        ['FAILED', 'FAILURE', 'REVERSED', 'REJECTED', 'CANCELLED'].includes(status) ||
-        ['FAILED', 'FAILURE', 'REVERSED', 'REJECTED', 'CANCELLED'].some((token) =>
-            statusCode.includes(token)
-        ) ||
-        ['TRANSFER_FAILED', 'TRANSFER_REVERSED', 'TRANSFER_REJECTED'].includes(eventType)
-    ) {
-        return 'FAILED';
-    }
-
-    return 'PENDING';
 }
 
 function verifyCashfreeWebhookSignature(params: {
@@ -599,52 +564,6 @@ async function createCashfreeBeneficiary(params: {
     return {
         beneficiaryId: resolvedId,
         providerPayload: payload,
-    };
-}
-
-async function createCashfreeTransfer(params: {
-    transferId: string;
-    amount: number;
-    beneficiaryId: string;
-    methodType: PaymentMethodType;
-    userId: string;
-}) {
-    const payload = await cashfreeRequest<Record<string, unknown>>({
-        path: '/transfers',
-        method: 'POST',
-        extraHeaders: {
-            'x-request-id': params.transferId,
-        },
-        body: {
-            transfer_id: params.transferId,
-            transfer_amount: Number(params.amount.toFixed(2)),
-            transfer_currency: 'INR',
-            transfer_mode: params.methodType === PaymentMethodType.UPI ? 'upi' : 'banktransfer',
-            beneficiary_details: {
-                beneficiary_id: params.beneficiaryId,
-            },
-            remarks: `ZynClick withdrawal for ${params.userId}`,
-        },
-    });
-
-    const data = toObject(payload.data);
-    const status =
-        typeof data.status === 'string'
-            ? data.status
-            : typeof payload.status === 'string'
-              ? payload.status
-              : null;
-    const statusCode =
-        typeof data.status_code === 'string'
-            ? data.status_code
-            : typeof payload.status_code === 'string'
-              ? payload.status_code
-              : null;
-    return {
-        providerPayload: payload,
-        state: getCashfreeTransferState({ status, statusCode }),
-        providerStatus: status,
-        providerStatusCode: statusCode,
     };
 }
 
@@ -1169,11 +1088,7 @@ export default async function paymentRoutes(fastify: FastifyInstance) {
                     return;
                 }
 
-                const state = getCashfreeTransferState({
-                    status: data.status,
-                    statusCode: data.status_code,
-                    eventType,
-                });
+                const state = cashfreeState(data.status, data.status_code, eventType);
                 const providerEvent = typeof eventType === 'string' ? eventType : null;
                 const providerStatus = typeof data.status === 'string' ? data.status : null;
                 const providerStatusCode =
@@ -1183,106 +1098,13 @@ export default async function paymentRoutes(fastify: FastifyInstance) {
                     (typeof data.utr === 'string' && data.utr) ||
                     null;
 
-                const result = await prisma.$transaction(async (tx) => {
-                    const transaction = await tx.paymentTransaction.findFirst({
-                        where: {
-                            provider: 'cashfree_payout',
-                            provider_order_id: transferId,
-                            type: PaymentType.WITHDRAWAL,
-                        },
-                    });
-
-                    if (!transaction) {
-                        return null;
-                    }
-
-                    const existingNotes = toObject(transaction.notes);
-                    const walletDebited = Boolean(existingNotes.wallet_debited);
-                    const requestedAmount =
-                        Number(existingNotes.requested_amount ?? transaction.amount ?? 0) || 0;
-                    const nowIso = new Date().toISOString();
-
-                    let nextStatus = transaction.status;
-                    if (state === 'SUCCESS') {
-                        nextStatus = PaymentStatus.SUCCESS;
-                    } else if (state === 'FAILED' && transaction.status !== PaymentStatus.SUCCESS) {
-                        nextStatus = PaymentStatus.FAILED;
-                    }
-
-                    const shouldRefund =
-                        nextStatus === PaymentStatus.FAILED &&
-                        transaction.status !== PaymentStatus.FAILED &&
-                        transaction.status !== PaymentStatus.SUCCESS &&
-                        walletDebited &&
-                        requestedAmount > 0;
-
-                    if (shouldRefund) {
-                        await tx.user.update({
-                            where: { id: transaction.user_id },
-                            data: {
-                                wallet_balance: {
-                                    increment: requestedAmount,
-                                },
-                            },
-                        });
-                        await tx.paymentTransaction.create({
-                            data: {
-                                user_id: transaction.user_id,
-                                type: PaymentType.ADJUSTMENT,
-                                status: PaymentStatus.SUCCESS,
-                                amount: requestedAmount,
-                                currency: transaction.currency,
-                                provider: 'withdrawal_reversal_wallet',
-                                notes: withLedgerMetadata(
-                                    {
-                                        source: 'cashfree_webhook_failure_refund',
-                                        transfer_id: transferId,
-                                        original_withdrawal_id: transaction.id,
-                                        provider_event: providerEvent,
-                                        provider_status: providerStatus,
-                                        provider_status_code: providerStatusCode,
-                                    },
-                                    {
-                                        bucket: 'WALLET',
-                                        effectAmount: requestedAmount,
-                                        event: 'withdrawal_reversal_wallet',
-                                        referenceType: 'payment_transaction',
-                                        referenceId: transaction.id,
-                                        retentionUntil: buildRetentionUntil({
-                                            baseline: transaction.created_at,
-                                            minimumDays: 365,
-                                        }),
-                                    }
-                                ),
-                            },
-                        });
-                    }
-
-                    const updated = await tx.paymentTransaction.update({
-                        where: { id: transaction.id },
-                        data: {
-                            status: nextStatus,
-                            provider_payment_id: payoutRef || transaction.provider_payment_id,
-                            notes: {
-                                ...existingNotes,
-                                provider_event: providerEvent,
-                                provider_status: providerStatus,
-                                provider_status_code: providerStatusCode,
-                                webhook_received_at: nowIso,
-                                wallet_debited: walletDebited,
-                                refunded_after_failure: shouldRefund,
-                                webhook_payload: toJsonValue(eventPayload),
-                            },
-                        },
-                    });
-
-                    return {
-                        transaction: updated,
-                        refunded: shouldRefund,
-                        requestedAmount,
-                    };
+                const result = await applyCashfreePayout({
+                    transferId, state,
+                    status: providerStatus, code: providerStatusCode, utr: payoutRef,
+                    reversal: String(eventType || '').toUpperCase() === 'TRANSFER_REVERSED' ||
+                        String(providerStatus || '').toUpperCase() === 'REVERSED',
+                    source: 'cashfree_webhook',
                 });
-
                 if (result) {
                     await writeAuditLog({
                         actor: {
@@ -1611,7 +1433,7 @@ export default async function paymentRoutes(fastify: FastifyInstance) {
                 return;
             }
 
-            if (!isCashfreeConfigured()) {
+            if (!isCashfreePayoutConfigured() || !isCashfreeConfigured()) {
                 reply.status(503).send({
                     success: false,
                     message:
@@ -1621,23 +1443,6 @@ export default async function paymentRoutes(fastify: FastifyInstance) {
             }
 
             try {
-                const account = await prisma.user.findUnique({
-                    where: { id: user.id },
-                    select: {
-                        wallet_balance: true,
-                    },
-                });
-
-                if (!account) {
-                    throw new Error('User account not found');
-                }
-
-                if (account.wallet_balance < withdrawal.requested_amount) {
-                    throw new Error(
-                        'Insufficient withdrawable balance. Ad credit cannot be withdrawn.'
-                    );
-                }
-
                 let method = method_id
                     ? await prisma.paymentMethod.findFirst({
                           where: {
@@ -1717,112 +1522,73 @@ export default async function paymentRoutes(fastify: FastifyInstance) {
                     );
                 }
 
-                const transferId = `wd_${Date.now()}_${user.id.slice(-6)}`;
-                const transfer = await createCashfreeTransfer({
-                    transferId,
-                    amount: withdrawal.net_payout,
-                    beneficiaryId: method.cashfree_beneficiary_id,
-                    methodType: method.type,
-                    userId: user.id,
-                });
-                const transactionStatus =
-                    transfer.state === 'SUCCESS'
-                        ? PaymentStatus.SUCCESS
-                        : transfer.state === 'FAILED'
-                          ? PaymentStatus.FAILED
-                          : PaymentStatus.PENDING;
-                const walletDebited = transactionStatus !== PaymentStatus.FAILED;
-
-                const result = await prisma.$transaction(async (tx) => {
-                    const latestBalance = await tx.user.findUnique({
-                        where: { id: user.id },
-                        select: { wallet_balance: true },
+                const suppliedKey = String(request.headers['idempotency-key'] || '').trim();
+                if (suppliedKey && !/^[a-zA-Z0-9_-]{8,128}$/.test(suppliedKey)) {
+                    return reply.code(400).send({ success: false, message: 'Invalid idempotency key' });
+                }
+                const transferId = 'wd_' + (suppliedKey
+                    ? crypto.createHash('sha256').update(user.id + ':' + suppliedKey).digest('hex').slice(0, 32)
+                    : crypto.randomUUID().replace(/-/g, ''));
+                const selectedMethod = method;
+                // Serialize reservations for this wallet before contacting the payout provider.
+                const reservation = await prisma.$transaction(async tx => {
+                    await tx.user.update({ where: { id: user.id }, data: { wallet_balance: { increment: 0 } } });
+                    const existing = await tx.paymentTransaction.findFirst({
+                        where: { user_id: user.id, provider: 'cashfree_payout', provider_order_id: transferId },
                     });
-
-                    if (!latestBalance) {
-                        throw new Error('User account not found');
+                    if (existing) {
+                        if (existing.amount !== withdrawal.requested_amount || toObject(existing.notes).method_id !== selectedMethod.id)
+                            throw new Error('Idempotency key conflicts with an existing withdrawal');
+                        const account = await tx.user.findUniqueOrThrow({ where: { id: user.id }, select: { wallet_balance: true } });
+                        return { transaction: existing, remaining: account.wallet_balance, created: false };
                     }
-                    if (latestBalance.wallet_balance < withdrawal.requested_amount) {
-                        throw new Error(
-                            'Insufficient withdrawable balance. Ad credit cannot be withdrawn.'
-                        );
-                    }
-
-                    const transaction = await tx.paymentTransaction.create({
-                        data: {
-                            user_id: user.id,
-                            type: PaymentType.WITHDRAWAL,
-                            status: transactionStatus,
-                            amount: withdrawal.requested_amount,
-                            currency: 'INR',
-                            provider: 'cashfree_payout',
-                            provider_order_id: transferId,
-                            notes: withLedgerMetadata(
-                                {
-                                    requested_amount: withdrawal.requested_amount,
-                                    maintenance_fee: withdrawal.maintenance_fee,
-                                    maintenance_fee_rate: WITHDRAWAL_MAINTENANCE_RATE,
-                                    net_payout: withdrawal.net_payout,
-                                    transfer_amount: withdrawal.net_payout,
-                                    method_id: method.id,
-                                    method_type: method.type,
-                                    beneficiary_id: method.cashfree_beneficiary_id,
-                                    provider_status: transfer.providerStatus || null,
-                                    provider_status_code: transfer.providerStatusCode || null,
-                                    wallet_debited: walletDebited,
-                                    provider_payload: toJsonValue(transfer.providerPayload),
-                                },
-                                {
-                                    bucket: 'WALLET',
-                                    effectAmount: walletDebited ? -withdrawal.requested_amount : 0,
-                                    applied: walletDebited,
-                                    event: 'withdrawal_request',
-                                    referenceType: 'cashfree_transfer',
-                                    referenceId: transferId,
-                                    retentionUntil: buildRetentionUntil({
-                                        minimumDays: 365,
-                                    }),
-                                }
-                            ),
-                        },
-                        select: {
-                            id: true,
-                            amount: true,
-                            currency: true,
-                            type: true,
-                            status: true,
-                            provider_order_id: true,
-                            created_at: true,
-                            notes: true,
-                        },
+                    const debited = await tx.user.updateMany({
+                        where: { id: user.id, wallet_balance: { gte: withdrawal.requested_amount } },
+                        data: { wallet_balance: { decrement: withdrawal.requested_amount } },
                     });
-
-                    let remainingBalance = latestBalance.wallet_balance;
-                    if (walletDebited) {
-                        const updatedAccount = await tx.user.update({
-                            where: { id: user.id },
-                            data: {
-                                wallet_balance: {
-                                    decrement: withdrawal.requested_amount,
-                                },
-                            },
-                            select: {
-                                wallet_balance: true,
-                            },
-                        });
-                        remainingBalance = updatedAccount.wallet_balance;
-                    }
-
-                    return {
-                        transaction,
-                        method,
-                        remaining_balance: remainingBalance,
-                        payout_state: transfer.state,
-                        payout_status: transfer.providerStatus,
-                        payout_status_code: transfer.providerStatusCode,
-                    };
+                    if (!debited.count) throw new Error('Insufficient withdrawable balance');
+                    const transaction = await tx.paymentTransaction.create({ data: {
+                        user_id: user.id, type: PaymentType.WITHDRAWAL, status: PaymentStatus.PENDING,
+                        amount: withdrawal.requested_amount, currency: 'INR', provider: 'cashfree_payout',
+                        provider_order_id: transferId,
+                        notes: withLedgerMetadata({
+                            requested_amount: withdrawal.requested_amount, maintenance_fee: withdrawal.maintenance_fee,
+                            maintenance_fee_rate: WITHDRAWAL_MAINTENANCE_RATE, net_payout: withdrawal.net_payout,
+                            transfer_amount: withdrawal.net_payout, method_id: selectedMethod.id,
+                            method_type: selectedMethod.type, beneficiary_id: selectedMethod.cashfree_beneficiary_id,
+                            wallet_debited: true, payout_intent_version: 1,
+                        }, { bucket: 'WALLET', effectAmount: -withdrawal.requested_amount, applied: true,
+                            event: 'withdrawal_request', referenceType: 'cashfree_transfer', referenceId: transferId,
+                            retentionUntil: buildRetentionUntil({ minimumDays: 365 }) }),
+                    } });
+                    const account = await tx.user.findUniqueOrThrow({ where: { id: user.id }, select: { wallet_balance: true } });
+                    return { transaction, remaining: account.wallet_balance, created: true };
                 });
-
+                let transaction = reservation.transaction;
+                let payoutState: 'PENDING' | 'SUCCESS' | 'FAILED' = transaction.status as 'PENDING' | 'SUCCESS' | 'FAILED';
+                let payoutStatus: string | null = null;
+                let payoutCode: string | null = null;
+                if (reservation.created) {
+                    try {
+                        const transfer = await submitCashfreePayout({ transferId, amount: withdrawal.net_payout,
+                            beneficiaryId: selectedMethod.cashfree_beneficiary_id!, methodType: selectedMethod.type, userId: user.id });
+                        payoutState = transfer.state;
+                        payoutStatus = transfer.status;
+                        payoutCode = transfer.code;
+                        const applied = await applyCashfreePayout({ transferId, state: transfer.state,
+                            status: transfer.status, code: transfer.code, utr: transfer.utr, source: 'submission' });
+                        if (applied) transaction = applied.transaction;
+                        payoutState = transaction.status as 'PENDING' | 'SUCCESS' | 'FAILED';
+                    } catch {
+                        // A timeout can mean the provider accepted the transfer. Reconcile the same ID.
+                        request.log.warn({ transferId }, 'Cashfree submission requires reconciliation');
+                        const current = await prisma.paymentTransaction.findUnique({ where: { id: transaction.id } });
+                        if (current) transaction = current;
+                        payoutState = transaction.status as 'PENDING' | 'SUCCESS' | 'FAILED';
+                    }
+                }
+                const result = { transaction, method: selectedMethod, remaining_balance: reservation.remaining,
+                    payout_state: payoutState, payout_status: payoutStatus, payout_status_code: payoutCode };
                 await writeAuditLog({
                     actor: {
                         id: user.id,
@@ -1877,6 +1643,7 @@ export default async function paymentRoutes(fastify: FastifyInstance) {
                 request.log.error(error);
                 const message = error instanceof Error ? error.message : 'Withdrawal failed';
                 const statusCode =
+                    message.includes('Idempotency key conflicts') ? 409 :
                     message.includes('Insufficient wallet balance') ||
                     message.includes('Insufficient withdrawable balance') ||
                     message.includes('payment method') ||

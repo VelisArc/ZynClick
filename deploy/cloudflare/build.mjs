@@ -6,6 +6,7 @@ import { allowApiInCsp, prepareHtml } from './prepare-html.mjs';
 import { policyHomeCss, preparePolicyHtml } from './prepare-policy.mjs';
 import { publicHomeCss, prepareSharedHtml } from './prepare-shared.mjs';
 import { prepareWorkspaceHtml, versionAssets } from './prepare-workspace.mjs';
+import { annotatePolicyHeadings, cleanWorkspaceDashboard, policyFiles, policyInstructions, prepareHomePolicyDirectory } from './prepare-content.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const source = path.join(root, 'legacy-frontend');
@@ -19,6 +20,11 @@ if (!apiUrl || apiUrl.protocol !== 'https:' || apiUrl.username || apiUrl.passwor
 await rm(output, { recursive: true, force: true });
 await mkdir(output, { recursive: true });
 const homeHtml = await readFile(path.join(source, 'index.html'), 'utf8');
+const policyPages = await Promise.all(policyFiles.map(async file => {
+  const html = await readFile(path.join(source, file), 'utf8');
+  const title = (html.match(/<h1[^>]*>([sS]*?)</h1>/i)?.[1] || file).replace(/<[^>]*>/g, '').trim();
+  return { file, title, sections: annotatePolicyHeadings(html).sections, instructions: policyInstructions(html) };
+}));
 const homeCss = await readFile(path.join(source, 'home.css'), 'utf8');
 const vendor = await readFile(path.join(source, 'assets/vendor/purify.min.js'), 'utf8');
 const script = await readFile(path.join(source, 'script.js'), 'utf8');
@@ -40,7 +46,10 @@ for (const entry of entries) {
     const inputPath = path.join(source, entry.name);
     const outputPath = path.join(output, entry.name);
     if (entry.name.endsWith('.html')) {
-      const html = await readFile(inputPath, 'utf8');
+      let html = await readFile(inputPath, 'utf8');
+      if (entry.name === 'index.html') html = prepareHomePolicyDirectory(html, policyPages);
+      else if (policyFiles.includes(entry.name)) html = annotatePolicyHeadings(html).html;
+      html = cleanWorkspaceDashboard(html, entry.name).replace(/<\/head>/i, '<link rel="stylesheet" href="/experience.css">\n</head>');
       const shared = prepareWorkspaceHtml(prepareSharedHtml(preparePolicyHtml(html, homeHtml), homeHtml, entry.name));
       const prepared = prepareHtml(shared, api)
         .replace(/<script\b[^>]*src=["'][^"']*\/assets\/vendor\/purify\.min\.js[^"']*["'][^>]*>\s*<\/script>/gi, '')

@@ -164,7 +164,7 @@ export async function registerUser(
     };
 }
 
-export async function upsertAdminUser(
+export async function bootstrapFirstAdmin(
     email: string,
     password: string,
     name?: string
@@ -174,56 +174,45 @@ export async function upsertAdminUser(
 }> {
     const normalizedEmail = normalizeEmail(email);
     const normalizedName = normalizeName(name, normalizedEmail);
+    if (Buffer.byteLength(password, 'utf8') > 72) {
+        throw new Error('Admin password exceeds the supported length');
+    }
     const password_hash = await bcrypt.hash(password, SALT_ROUNDS);
     const recoveryApiKey = generateRecoveryApiKey();
     const recoveryKeyHash = hashRecoveryApiKey(recoveryApiKey);
 
-    const user = await prisma.user.upsert({
-        where: { email: normalizedEmail },
-        update: {
-            name: normalizedName,
-            role: Role.ADMIN,
-            is_active: true,
-            password_hash,
-            recovery_key_hash: recoveryKeyHash,
-            recovery_key_last4: getLast4(recoveryApiKey),
-            recovery_key_created_at: new Date(),
-            terms_accepted: true,
-            privacy_accepted: true,
-            cookie_policy_accepted: true,
-            policy_version: '2026.02-global',
-            policies_accepted_at: new Date(),
-            ad_credit_balance: 0,
-        },
-        create: {
-            email: normalizedEmail,
-            password_hash,
-            recovery_key_hash: recoveryKeyHash,
-            recovery_key_last4: getLast4(recoveryApiKey),
-            recovery_key_created_at: new Date(),
-            name: normalizedName,
-            role: Role.ADMIN,
-            is_active: true,
-            terms_accepted: true,
-            privacy_accepted: true,
-            cookie_policy_accepted: true,
-            policy_version: '2026.02-global',
-            policies_accepted_at: new Date(),
-            ad_credit_balance: 0,
-        },
-        select: {
-            id: true,
-            email: true,
-            name: true,
-            role: true,
-            token_version: true,
-        },
-    });
+    // The bootstrap endpoint can only create the first administrator. Existing
+    // accounts must never be promoted or have their credentials overwritten here.
+    const user = await prisma.$transaction(async (tx) => {
+        const admins = await tx.user.count({ where: { role: Role.ADMIN } });
+        if (admins > 0) {
+            throw new Error('Admin bootstrap is already complete');
+        }
+        const existing = await tx.user.findUnique({ where: { email: normalizedEmail }, select: { id: true } });
+        if (existing) {
+            throw new Error('Admin bootstrap requires an unused email address');
+        }
+        return tx.user.create({
+            data: {
+                email: normalizedEmail,
+                name: normalizedName,
+                role: Role.ADMIN,
+                is_active: true,
+                password_hash,
+                recovery_key_hash: recoveryKeyHash,
+                recovery_key_last4: getLast4(recoveryApiKey),
+                recovery_key_created_at: new Date(),
+                terms_accepted: true,
+                privacy_accepted: true,
+                cookie_policy_accepted: true,
+                policy_version: '2026.02-global',
+                policies_accepted_at: new Date(),
+            },
+            select: { id: true, email: true, name: true, role: true, token_version: true },
+        });
+    }, { isolationLevel: 'Serializable' });
 
-    return {
-        user: toSessionUser(user),
-        recovery_api_key: recoveryApiKey,
-    };
+    return { user: toSessionUser(user), recovery_api_key: recoveryApiKey };
 }
 
 export async function loginUser(

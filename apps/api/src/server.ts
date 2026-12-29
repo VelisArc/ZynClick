@@ -799,13 +799,13 @@ async function start() {
         if (dbConnected) {
             try {
                 const adminBootstrap = await ensureAdminAccountFromEnv();
-                if (adminBootstrap.status === 'created_or_updated') {
+                if (adminBootstrap.status !== 'skipped') {
                     app.log.info(
                         {
                             email: adminBootstrap.email,
                             userId: adminBootstrap.user_id,
                         },
-                        'Admin bootstrap successful'
+                        'Admin bootstrap ready'
                     );
                 } else {
                     app.log.warn(

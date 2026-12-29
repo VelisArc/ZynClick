@@ -863,7 +863,7 @@ function ensurePageLoader(){
  loader.id='globalPageLoader';
  loader.className='page-loader';
  loader.setAttribute('aria-hidden','true');
- loader.innerHTML=DOMPurify.sanitize('<div class="page-loader-panel"><span class="page-loader-mark" aria-hidden="true"></span><strong>ZynClick Network</strong><p id="pageLoaderText">Loading secure workspace...</p></div>');
+ loader.innerHTML='<span class="page-loader-progress" aria-hidden="true"></span><span class="page-loader-label" id="pageLoaderText" role="status">Opening page…</span>';
  document.body.appendChild(loader);
  return loader;
 }
@@ -897,12 +897,9 @@ function hidePageLoader(delay=140){
 function bindPageLoader(){
  if(PAGE_LOADER_BOOTED||typeof document==='undefined')return;
  PAGE_LOADER_BOOTED=true;
- const initialMessage=page==='home'?'Loading homepage...':'Loading secure workspace...';
- showPageLoader(initialMessage);
  const settleLoader=()=>hidePageLoader(160);
  window.addEventListener('load',settleLoader,{once:true});
  window.addEventListener('pageshow',settleLoader);
- window.setTimeout(settleLoader,240);
  document.addEventListener('click',(event)=>{
   const target=event.target;
   if(!(target instanceof Element))return;
@@ -1011,52 +1008,25 @@ function setActiveNav(){
  });
 }
 function workspaceNavigationGroups(role){
- const normalized=normalizeRole(role);
- if(normalized==='ADMIN'){
-  return [
-   {
-    title:'Admin Workspace',
-    items:[
-     {href:'admin-dashboard.html',icon:'dashboard',label:'Dashboard'},
-     {href:'admin-users.html',icon:'users',label:'Users'},
-     {href:'admin-publisher-queue.html',icon:'queue',label:'Publisher Queue'},
-     {href:'admin-campaign-queue.html',icon:'moderation',label:'Campaign Queue'},
-     {href:'admin-websites.html',icon:'websites',label:'Websites'},
-     {href:'admin-ad-units.html',icon:'inventory',label:'Delivery Rules'},
-     {href:'admin-account-deletions.html',icon:'errors',label:'Deletion Queue'},
-     {href:'admin-support-tickets.html',icon:'tickets',label:'Support Tickets'},
-     {href:'settings.html',icon:'profile',label:'Profile'},
-    ],
-   },
-   {
-    title:'Support',
-    items:[
-     {href:'workflow-center.html',icon:'workflows',label:'Workflows'},
-     {href:'error-center.html',icon:'errors',label:'Errors'},
-    ],
-   },
-  ];
- }
- return [
-  {
-   title:'Workspace',
-   items:[
-    {href:'publisher-dashboard.html',icon:'dashboard',label:'Dashboard'},
-    {href:'websites.html',icon:'websites',label:'Websites'},
-    {href:'ad-units.html',icon:'campaigns',label:'Campaigns'},
-    {href:'reports.html',icon:'reports',label:'Reports'},
-    {href:'payments.html',icon:'payments',label:'Payments'},
-    {href:'settings.html',icon:'profile',label:'Profile'},
-   ],
-  },
-  {
-   title:'Support',
-   items:[
-    {href:'workflow-center.html',icon:'workflows',label:'Workflows'},
-    {href:'error-center.html',icon:'errors',label:'Errors'},
-   ],
-  },
+ const admin=normalizeRole(role)==='ADMIN';
+ const items=admin?[
+  {href:'admin-dashboard.html',icon:'dashboard',label:'Dashboard'},
+  {href:'admin-users.html',icon:'users',label:'Users'},
+  {href:'admin-publisher-queue.html',icon:'queue',label:'Publisher Queue'},
+  {href:'admin-campaign-queue.html',icon:'moderation',label:'Campaign Queue'},
+  {href:'admin-websites.html',icon:'websites',label:'Websites'},
+  {href:'admin-ad-units.html',icon:'inventory',label:'Delivery Rules'},
+  {href:'admin-account-deletions.html',icon:'errors',label:'Deletion Queue'},
+  {href:'settings.html',icon:'profile',label:'Profile'}
+ ]:[
+  {href:'publisher-dashboard.html',icon:'dashboard',label:'Dashboard'},
+  {href:'websites.html',icon:'websites',label:'Websites'},
+  {href:'ad-units.html',icon:'campaigns',label:'Campaigns'},
+  {href:'reports.html',icon:'reports',label:'Reports'},
+  {href:'payments.html',icon:'payments',label:'Payments'},
+  {href:'settings.html',icon:'profile',label:'Profile'}
  ];
+ return [{title:admin?'Admin Workspace':'Workspace',items}];
 }
 const APP_SHELL_BREAKPOINT=1100;
 const APP_SIDEBAR_PREF_KEY='zynclick:app-sidebar-collapsed';
@@ -1461,6 +1431,20 @@ function syncPageIdentity(pageId){
  document.body.dataset.page=page;
  updateShellPageMeta();
 }
+function bindPolicySectionLinks(){
+ const reveal=()=>{
+  let id;
+  try{id=decodeURIComponent(window.location.hash.slice(1));}catch{return;}
+  if(!id)return;
+  const target=document.getElementById(id);
+  if(!target)return;
+  let parent=target.parentElement;
+  while(parent){if(parent.tagName==='DETAILS')parent.open=true;parent=parent.parentElement;}
+  target.scrollIntoView();
+ };
+ window.addEventListener('hashchange',reveal);
+ if(window.location.hash)window.requestAnimationFrame(reveal);
+}
 function bindCurrentPage(){
  if(page==='home'){
   if(document.body.classList.contains('landing-page'))return bindHomePage();
@@ -1471,7 +1455,7 @@ function bindCurrentPage(){
   return page==='login'?bindLoginPage():bindSignupPage();
  }
  if(page==='password-recovery')return bindPasswordRecoveryPage();
- if(page==='policy')return bindHomePage();
+ if(page==='policy'){bindPolicySectionLinks();return bindHomePage();}
  if(PROTECTED_PAGES.has(page)){
   refreshSessionIfNeeded(false).catch(()=>{});
   startSessionHeartbeat();

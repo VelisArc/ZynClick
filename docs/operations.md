@@ -237,3 +237,17 @@ again. Ordinary sign-out leaves server credentials active.
 Release backups are read back with PostgreSQL archive tools before deployment. The release also checks AI archive compression when enabled and writes SHA-256 sidecars. Copy the archives and their sidecars to durable off-host storage. Validate with `sha256sum -c FILE.sha256` from the backup directory. A readable archive does not replace a periodic restore drill on an isolated database.
 
 Run an isolated restore drill with `sh deploy/amplify/restore-drill.sh /path/to/database.dump` on a Docker host with the PostgreSQL 17 image available. It verifies the checksum, restores into a disposable network-isolated container, and checks core tables. Set `ZYNCLICK_RESTORE_TMPFS_SIZE` for larger archives. The drill requires sufficient host memory and never connects to the production database.
+
+## Payment providers on the Compose backend
+
+Set Razorpay key ID, key secret and webhook secret in the private backend
+environment to enable deposits. For Cashfree payouts set
+`CASHFREE_PAYOUT_CLIENT_ID`, `CASHFREE_PAYOUT_CLIENT_SECRET` and the HTTPS
+`CASHFREE_PAYOUT_BASE_URL`. Set `CASHFREE_PAYOUT_WEBHOOK_SECRET` when the
+provider uses a separate signing secret. Otherwise the client secret is used.
+The optional API version and webhook clock skew can also be configured there.
+
+The release checks provider settings inside the API image before database
+backup or rollout. Leave all settings for an unused provider empty. Keep
+credentials in the private environment file and restrict its permissions.
+Check the payment provider status in the admin workspace after deployment.

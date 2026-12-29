@@ -98,6 +98,12 @@ if [ "$with_ai" = true ]; then
         fail 'AI requires a shared key of at least 32 characters and a writable checkpoint volume'
     fi
 fi
+# Validate optional provider settings in the same environment as the API.
+if ! compose run --rm --no-deps -v "$root/deploy/amplify/check-provider-config.mjs:/tmp/check-provider-config.mjs:ro" \
+    --entrypoint node api /tmp/check-provider-config.mjs; then
+    restore_tags
+    fail 'Payment provider configuration is incomplete or invalid'
+fi
 # Refuse schema drift. Apply reviewed migrations separately before retrying.
 if ! compose run --rm --no-deps --entrypoint ./node_modules/.bin/prisma api migrate diff \
     --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --exit-code; then

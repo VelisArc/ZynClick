@@ -22,7 +22,7 @@ await mkdir(output, { recursive: true });
 const homeHtml = await readFile(path.join(source, 'index.html'), 'utf8');
 const policyPages = await Promise.all(policyFiles.map(async file => {
   const html = await readFile(path.join(source, file), 'utf8');
-  const title = (html.match(/<h1[^>]*>([sS]*?)</h1>/i)?.[1] || file).replace(/<[^>]*>/g, '').trim();
+  const title = (html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)?.[1] || file).replace(/<[^>]*>/g, '').trim();
   return { file, title, sections: annotatePolicyHeadings(html).sections, instructions: policyInstructions(html) };
 }));
 const homeCss = await readFile(path.join(source, 'home.css'), 'utf8');

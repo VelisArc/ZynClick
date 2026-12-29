@@ -13,7 +13,7 @@ test('production build contains the proxy, bundled sanitizer and shared styles',
     const dest = path.join(temp, 'deploy', 'cloudflare');
     mkdirSync(dest, { recursive: true });
     cpSync(path.join(root, 'legacy-frontend'), path.join(temp, 'legacy-frontend'), { recursive: true });
-    for (const name of ['build.mjs','prepare-html.mjs','prepare-policy.mjs','prepare-shared.mjs','prepare-workspace.mjs','prepare-content.mjs','api-proxy.mjs','_headers']) {
+    for (const name of ['build.mjs','prepare-html.mjs','prepare-policy.mjs','prepare-shared.mjs','prepare-workspace.mjs','prepare-content.mjs','prepare-presentation.mjs','api-proxy.mjs','_headers']) {
       cpSync(path.join(root, 'deploy', 'cloudflare', name), path.join(dest, name));
     }
     execFileSync(process.execPath, [path.join(dest, 'build.mjs')], {

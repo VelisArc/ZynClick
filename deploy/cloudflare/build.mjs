@@ -7,6 +7,7 @@ import { policyHomeCss, preparePolicyHtml } from './prepare-policy.mjs';
 import { publicHomeCss, prepareSharedHtml } from './prepare-shared.mjs';
 import { prepareWorkspaceHtml, versionAssets } from './prepare-workspace.mjs';
 import { annotatePolicyHeadings, cleanWorkspaceDashboard, policyFiles, policyInstructions, prepareHomePolicyDirectory } from './prepare-content.mjs';
+import { preparePresentationHtml, preparePresentationScript } from './prepare-presentation.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const source = path.join(root, 'legacy-frontend');
@@ -27,7 +28,7 @@ const policyPages = await Promise.all(policyFiles.map(async file => {
 }));
 const homeCss = await readFile(path.join(source, 'home.css'), 'utf8');
 const vendor = await readFile(path.join(source, 'assets/vendor/purify.min.js'), 'utf8');
-const script = await readFile(path.join(source, 'script.js'), 'utf8');
+const script = preparePresentationScript(await readFile(path.join(source, 'script.js'), 'utf8'));
 const bundle = vendor + '\n;\n' + script;
 const bundleVersion = createHash('sha256').update(bundle).digest('hex').slice(0, 12);
 const entries = await readdir(source, { withFileTypes: true });
@@ -51,7 +52,7 @@ for (const entry of entries) {
       else if (policyFiles.includes(entry.name)) html = annotatePolicyHeadings(html).html;
       html = cleanWorkspaceDashboard(html, entry.name).replace(/<\/head>/i, '<link rel="stylesheet" href="/experience.css">\n</head>');
       const shared = prepareWorkspaceHtml(prepareSharedHtml(preparePolicyHtml(html, homeHtml), homeHtml, entry.name));
-      const prepared = prepareHtml(shared, api)
+      const prepared = prepareHtml(preparePresentationHtml(shared), api)
         .replace(/<script\b[^>]*src=["'][^"']*\/assets\/vendor\/purify\.min\.js[^"']*["'][^>]*>\s*<\/script>/gi, '')
         .replace(/(src=["']\/?script\.js)(?:\?[^"']*)?(["'])/gi, `$1?v=${bundleVersion}$2`);
       await writeFile(outputPath, versionAssets(prepared, versions));

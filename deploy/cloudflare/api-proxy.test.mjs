@@ -40,3 +40,11 @@ test('returns a non-cacheable JSON error when the upstream is unavailable', asyn
   assert.equal(response.status, 502);
   assert.equal((await response.json()).success, false);
 });
+
+test('routes health checks to the backend without permitting health mutations', async () => {
+  let target;
+  const handler = createApiHandler(api, async request => { target = request.url; return Response.json({ status: 'ok' }); });
+  assert.equal((await handler(new Request(site + '/health'))).status, 200);
+  assert.equal(target, api + '/health');
+  assert.equal((await handler(new Request(site + '/health', { method: 'POST' }))).status, 404);
+});

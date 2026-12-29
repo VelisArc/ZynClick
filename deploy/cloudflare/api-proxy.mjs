@@ -6,7 +6,7 @@ export function createApiHandler(apiOrigin, fetchUpstream = fetch) {
   }
   return async function handleApiRequest(request) {
     const incoming = new URL(request.url);
-    if (!incoming.pathname.startsWith('/api/')) return new Response('Not found', { status: 404 });
+    if (!incoming.pathname.startsWith('/api/') && !(incoming.pathname === '/health' && ['GET', 'HEAD'].includes(request.method))) return new Response('Not found', { status: 404 });
     const safeMethod = ['GET', 'HEAD', 'OPTIONS'].includes(request.method);
     const origin = request.headers.get('Origin');
     const fetchSite = request.headers.get('Sec-Fetch-Site');
@@ -44,7 +44,8 @@ export function createApiHandler(apiOrigin, fetchUpstream = fetch) {
 const handleApi = createApiHandler('https://api-placeholder.invalid');
 export default {
   fetch(request, env) {
-    return new URL(request.url).pathname.startsWith('/api/')
+    const pathname = new URL(request.url).pathname;
+    return pathname.startsWith('/api/') || pathname === '/health'
       ? handleApi(request)
       : env.ASSETS.fetch(request);
   }

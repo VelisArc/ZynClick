@@ -47,7 +47,7 @@ await writeFile(path.join(output, 'public-home.css'), publicHomeCss(homeCss));
 await writeFile(path.join(output, 'script.js'), bundle);
 const worker = await readFile(path.join(root, 'deploy/cloudflare/api-proxy.mjs'), 'utf8');
 await writeFile(path.join(output, '_worker.js'), worker.replace('export function createApiHandler', 'function createApiHandler').replace("'https://api-placeholder.invalid'", JSON.stringify(apiUrl.origin)));
-await writeFile(path.join(output, '_routes.json'), JSON.stringify({ version: 1, include: ['/api/*'], exclude: [] }));
+await writeFile(path.join(output, '_routes.json'), JSON.stringify({ version: 1, include: ['/api/*','/health'], exclude: [] }));
 const config = { API_BASE_URL: api, PUBLIC_API_URL: api, SAME_ORIGIN_API: true, API_FALLBACK_URLS: process.env.API_FALLBACK_URLS || '', API_BASE_FALLBACKS: process.env.API_FALLBACK_URLS || '', PUBLIC_API_FALLBACK_URLS: process.env.API_FALLBACK_URLS || '', PUBLIC_SITE_URL: process.env.PUBLIC_SITE_URL || '' };
 for (const key of ['API_KEY','AUTH_DOMAIN','PROJECT_ID','STORAGE_BUCKET','MESSAGING_SENDER_ID','APP_ID','MEASUREMENT_ID']) config['PUBLIC_FIREBASE_' + key] = process.env['PUBLIC_FIREBASE_' + key] || '';
 await writeFile(path.join(output, 'app-config.js'), 'window.ZYNCLICK_CONFIG=Object.assign({},window.ZYNCLICK_CONFIG||{},' + JSON.stringify(config) + ');\n');

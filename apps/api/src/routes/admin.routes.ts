@@ -1,5 +1,6 @@
 import { getSupportQueueHealth, listOverdueSupportTickets, InvalidSupportCursorError } from '../services/support-queue-health.service';
 import { auditAccountBalance, auditBalancePage } from '../services/balance-audit.service';
+import { getEventPipelineDiagnostics, replayDeadDeliveryEvents } from '../services/events.service';
 import {
     CampaignStatus,
     PublisherStatus,
@@ -166,6 +167,25 @@ export default async function adminRoutes(fastify: FastifyInstance) {
         }
     });
 
+    fastify.get('/api/admin/operations/event-pipeline', { preHandler: [requireAdmin] }, async (_request, reply) => {
+        reply.header('Cache-Control', 'no-store');
+        return reply.send({ success: true, data: await getEventPipelineDiagnostics() });
+    });
+    fastify.post('/api/admin/operations/event-pipeline/replay', {
+        preHandler: [requireAdmin, validateBody(z.object({ limit: z.number().int().min(1).max(1000) }))],
+    }, async (request, reply) => {
+        const { limit } = request.body as { limit: number };
+        try {
+            const result = await replayDeadDeliveryEvents(limit);
+            await writeAuditLog({
+                actor: request.user, action: 'admin.delivery_events_replayed', entityType: 'event_pipeline',
+                ip: getClientIP(request), userAgent: request.headers['user-agent'], metadata: result,
+            });
+            return reply.send({ success: true, data: result });
+        } catch {
+            return reply.code(503).send({ success: false, message: 'Event replay unavailable' });
+        }
+    });
     fastify.get('/api/admin/billing/integrity', {
         preHandler: [requireAdmin, validateQuery(z.object({
             after: z.string().trim().min(1).max(128).optional(),

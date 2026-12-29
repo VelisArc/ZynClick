@@ -1,5 +1,67 @@
 # API operations
 
+## Delivery event pipeline
+
+Set `KAFKA_ENABLED=true` and `KAFKA_BROKERS` to enable the delivery stream.
+Provision the `ad-delivery-events` topic with suitable replication and minimum
+in-sync replicas before starting production. Production disables automatic topic
+creation. Use `KAFKA_SSL=true` for remote brokers. Optional SASL credentials
+require TLS and support `plain`, `scram-sha-256` and `scram-sha-512`.
+Keep credentials in the deployment secret store.
+
+Events are queued in Redis and published in batches with all-replica acknowledgments.
+Leases recover interrupted workers, retries use exponential backoff, and exhausted
+events enter a bounded dead-letter list. Delivery is at least once after successful
+enqueue. Consumers must deduplicate by `event_id`. Redis failures, capacity limits,
+and process termination before enqueue can still lose events. Billing remains in
+PostgreSQL and does not depend on this analytics stream.
+
+Configure Redis persistence, replication, memory headroom and a no-eviction policy
+before enabling the stream. The spool contains IP addresses and user agents.
+Restrict Redis access and apply the applicable data retention policy. The dead-letter
+list holds up to 1,000 entries and expires seven days after its last write.
+Monitor `GET /api/admin/operations/event-pipeline` with an admin token for
+queue depth, leases, dead letters, connection status and per-process counters.
+After resolving the cause, an admin can POST `{"limit":100}` to
+`/api/admin/operations/event-pipeline/replay` to requeue up to 1,000 dead letters.
+Replays preserve event IDs. Invalid entries remain in the dead-letter list.
+
+Tune `EVENT_SPOOL_CAPACITY`, `EVENT_SPOOL_BATCH_SIZE`,
+`EVENT_SPOOL_MAX_ATTEMPTS` and `EVENT_SPOOL_MAX_PENDING` to fit available
+resources. Capacity and concurrency rejection counters should alert operators.
+The stream is an analytics integration and does not provide a transactional
+outbox for the database.
+
+## OpenRTB bidder integration
+
+`POST /api/rtb/bid` exposes eligible ZynClick CPM campaigns to an authenticated
+publisher. Send the publisher's bearer access token. The publisher must own
+each active ad unit identified by `imp[].tagid`, and `site.id` must be its
+integration code. `site.page` must match `site.domain` and the verified
+publisher domain. Configure `PUBLIC_API_URL` as the public HTTPS tracking origin.
+
+Requests must explicitly accept `INR` in `cur` and provide a browser user
+agent in `device.ua`. An optional valid `device.ip` is used for geolocation
+and targeting. A positive floor requires `bidfloorcur: "INR"`. Up to five
+impressions are accepted per request. Unsupported inventory and nonmatching
+floors return no bid. Responses use CPM in INR and contain signed click and
+impression tracking URLs. The offered per-impression charge is signed into the
+tracking token and remains subject to the campaign's available budget at billing.
+
+Banner requests must specify the ad unit's size. Native requests must use
+Native 1.2 and declare support for event 2 with method 1. The bidder supports
+title, main image and description assets. Required unsupported assets produce
+no bid. Native consumers must fire the supplied viewability tracker only when
+the event occurs. Banner markup requires JavaScript and Intersection Observer
+to report 50% visibility for one continuous second. Integrations that block
+inline scripts need a compatible rendering policy. No impression is recorded
+when a bid is requested. The existing tracking endpoints enforce signed tokens
+and duplicate protection.
+
+The integration implements the above subset of
+[OpenRTB 2.5](https://iabtechlab.com/wp-content/uploads/2016/07/OpenRTB-API-Specification-Version-2-5-FINAL.pdf)
+and [Native 1.2](https://github.com/InteractiveAdvertisingBureau/Native-Ads/blob/main/OpenRTB-Native-Ads-Specification-Final-1.2.md).
+
 `SESSION_MAX_AGE_SECONDS` limits the absolute lifetime of a signed-in session.
 The default is 30 days, with accepted values from one hour through 90 days.
 Refreshing a session preserves its original sign-in time. Legacy tokens use

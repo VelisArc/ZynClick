@@ -1,80 +1,113 @@
+import { randomUUID } from 'node:crypto';
+import { isIP } from 'node:net';
 import { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import prisma from '../lib/prisma';
+import { requirePublisher } from '../middleware/auth';
+import { adServeRateLimit, checkBannedIP } from '../middleware/rateLimit';
+import { serveAd } from '../services/ad.service';
+import { bannerMarkup, nativeMarkup, parseNative } from '../services/rtb-creative';
+import { getClientIP, getCountryFromIP, getCountryFromRequest, getDeviceType } from '../utils/helpers';
 
-import { getClientIP } from '../utils/helpers';
-import { streamAdEvent } from '../services/events.service';
-
-// ── ENTERPRISE UPGRADE: OpenRTB v2.5 Bidder API ──
-// Allows external DSPs to bid on ZynClick native inventory in real-time.
-
-const rtbBidRequestSchema = z.object({
-    id: z.string(),
-    imp: z.array(
-        z.object({
-            id: z.string(),
-            banner: z.object({
-                w: z.number().optional(),
-                h: z.number().optional(),
-            }).optional(),
-            native: z.object({
-                request: z.string().optional() // JSON encoded native request
-            }).optional(),
-            bidfloor: z.number().optional()
-        })
-    ).min(1),
-    site: z.object({
-        id: z.string().optional(),
-        domain: z.string().optional(),
-        page: z.string().optional(),
-    }).optional(),
-    device: z.object({
-        ua: z.string().optional(),
-        ip: z.string().optional(),
-        geo: z.object({
-            country: z.string().optional()
+const identifier = z.string().min(1).max(200);
+const dimension = z.number().int().positive().max(4096);
+const bannerSize = z.object({ w: dimension, h: dimension });
+const bidRequest = z.object({
+    id: identifier,
+    cur: z.array(z.string().length(3)).max(10).optional(),
+    imp: z.array(z.object({
+        id: identifier, tagid: identifier,
+        banner: z.object({
+            w: dimension.optional(), h: dimension.optional(),
+            format: z.array(bannerSize).max(20).optional(),
         }).optional(),
-        os: z.string().optional(),
-    }).optional(),
+        native: z.object({ request: z.string().max(32768), ver: z.string().max(10).optional() }).optional(),
+        bidfloor: z.number().finite().min(0).max(1000000).optional(),
+        bidfloorcur: z.string().length(3).optional(),
+        secure: z.number().int().min(0).max(1).optional(),
+    })).min(1).max(5),
+    site: z.object({ id: identifier, domain: z.string().min(1).max(253),
+        page: z.string().url().max(2048) }),
+    device: z.object({ ua: z.string().max(1024).optional(),
+        ip: z.string().max(45).optional() }).optional(),
 });
-
+function webUrl(value: string | null | undefined): URL | null {
+    try {
+        const url = new URL(value || '');
+        return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password ? url : null;
+    } catch { return null; }
+}
 export default async function rtbRoutes(fastify: FastifyInstance) {
-    fastify.post('/api/rtb/bid', async (request, reply) => {
+    fastify.post('/api/rtb/bid', {
+        preHandler: [requirePublisher, checkBannedIP, adServeRateLimit],
+        bodyLimit: 65536,
+    }, async (request, reply) => {
+        reply.header('x-openrtb-version', '2.5').header('Cache-Control', 'no-store');
+        const parsed = bidRequest.safeParse(request.body);
+        if (!parsed.success) return reply.code(400).send({ error: 'Invalid OpenRTB request' });
+        const body = parsed.data;
+        if (new Set(body.imp.map(imp => imp.id)).size !== body.imp.length)
+            return reply.code(400).send({ error: 'Duplicate impression IDs' });
+        const page = webUrl(body.site.page);
+        const base = webUrl(process.env.PUBLIC_API_URL || process.env.APP_BASE_URL);
+        if (!base || (process.env.NODE_ENV === 'production' && base.protocol !== 'https:'))
+            return reply.code(503).send({ error: 'RTB tracking origin is not configured' });
+        if (!page || page.hostname.toLowerCase() !== body.site.domain.toLowerCase())
+            return reply.code(400).send({ error: 'Site domain must match page' });
+        // OpenRTB defaults to USD when currency is omitted.
+        if (!body.cur?.includes('INR')) return reply.code(204).send();
+        const ua = body.device?.ua || '';
+        if (!ua) return reply.code(204).send();
+        const ip = body.device?.ip && isIP(body.device.ip) ? body.device.ip : getClientIP(request);
+        const bids: object[] = [];
         try {
-            const body = rtbBidRequestSchema.parse(request.body);
-            const requestIp = getClientIP(request);
-            
-            // Log RTB Request to Kafka
-            streamAdEvent({
-                campaign_id: 'rtb_bid_request',
-                ad_unit_id: body.imp[0].id,
-                event_type: 'impression', // Used as bid request log
-                visitor_id: body.id,
-                network_user_key: '',
-                ip_address: requestIp,
-                user_agent: body.device?.ua || '',
-                timestamp: Date.now(),
-            }).catch(() => {});
-
-            // We look up campaigns that match the RTB request
-            // In a real RTB exchange, we would evaluate our internal SSP demands
-            
-            const bidResponse = {
-                id: body.id,
-                seatbid: [],
-                bidid: `bid_${Date.now()}_${Math.random().toString(36).substring(7)}`,
-                cur: 'USD'
-            };
-
-            // Return 204 No Content if no bids match (OpenRTB standard)
-            if (bidResponse.seatbid.length === 0) {
-                return reply.code(204).send();
+            for (const imp of body.imp) {
+                if ((imp.bidfloor || 0) > 0 && imp.bidfloorcur !== 'INR') continue;
+                if (!imp.banner && !imp.native) continue;
+                const unit = await prisma.adUnit.findFirst({
+                    where: { id: imp.tagid, is_active: true, is_archived: false,
+                        publisher: { user_id: request.user.id, integration_code: body.site.id } },
+                    select: { size: true, platform: true },
+                });
+                if (!unit) continue;
+                const [w, h] = unit.size.split('x').map(Number);
+                if (!w || !h) continue;
+                const native = imp.native && (!imp.native.ver || imp.native.ver === '1.2')
+                    ? parseNative(imp.native.request) : null;
+                const bannerMatches = imp.banner && (
+                    (imp.banner.w === w && imp.banner.h === h) ||
+                    imp.banner.format?.some(f => f.w === w && f.h === h));
+                if (!native && !bannerMatches) continue;
+                const ad = await serveAd(imp.tagid, getDeviceType(ua), unit.platform, body.site.id,
+                    undefined, body.device?.ip && isIP(body.device.ip)
+                        ? getCountryFromIP(ip) : getCountryFromRequest(request),
+                    ip, page.toString(), page.toString(),
+                    body.site.domain, ua, unit.size, undefined, undefined, undefined, request.id,
+                    false, undefined, true);
+                if (!ad || !ad.click_url || !ad.rtb_bid_cpm || ad.rtb_bid_cpm < (imp.bidfloor || 0)) continue;
+                const image = webUrl(ad.image_url);
+                const target = webUrl(ad.target_url);
+                const click = new URL(ad.click_url, base).toString();
+                const impression = new URL('/impression', base);
+                impression.searchParams.set('cid', ad.campaign_id);
+                impression.searchParams.set('uid', ad.ad_unit_id);
+                impression.searchParams.set('token', ad.impression_token);
+                if (!image || !target || (imp.secure === 1 &&
+                    (image.protocol !== 'https:' || base.protocol !== 'https:'))) continue;
+                let adm: string | null = null;
+                if (native) adm = nativeMarkup(native, ad, image.toString(), click, impression.toString());
+                const nativeBid = Boolean(adm);
+                if (!adm && bannerMatches) adm = bannerMarkup(ad.title, image.toString(), click, impression.toString(), w, h);
+                if (!adm) continue;
+                bids.push({ id: randomUUID(), impid: imp.id, price: ad.rtb_bid_cpm,
+                    adm, adomain: [target.hostname], crid: ad.campaign_id, w, h, mtype: nativeBid ? 4 : 1 });
             }
-
-            return reply.send(bidResponse);
-
+            if (!bids.length) return reply.code(204).send();
+            return reply.send({ id: body.id, bidid: randomUUID(), cur: 'INR',
+                seatbid: [{ seat: 'zynclick', bid: bids }] });
         } catch (err) {
-            request.log.warn({ err }, 'Invalid RTB Request');
-            return reply.code(400).send({ error: 'Invalid OpenRTB Payload' });
+            request.log.error({ err }, 'RTB decision failed');
+            return reply.code(503).send({ error: 'Bid service unavailable' });
         }
     });
 }

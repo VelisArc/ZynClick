@@ -777,6 +777,7 @@ type ImpressionTokenPayload = {
     c?: number | null;
     m?: number | null;
     i?: string[];
+    b?: number;
 };
 
 type ClickContextPayload = {
@@ -1098,6 +1099,8 @@ function decodeImpressionToken(rawToken: string): ImpressionTokenPayload | null 
             t: Number.isFinite(Number(parsed.t)) ? Number(parsed.t) : null,
             c: Number.isFinite(Number(parsed.c)) ? Number(parsed.c) : null,
             m: Number.isFinite(Number(parsed.m)) ? Number(parsed.m) : null,
+            ...(typeof parsed.b === 'number' && Number.isFinite(parsed.b) && parsed.b > 0
+                ? { b: parsed.b } : {}),
             i: Array.isArray(parsed.i)
                 ? parsed.i
                       .map((value) => normalizeCategoryToken(String(value)))
@@ -3278,7 +3281,8 @@ export async function serveAd(
     networkUserKey?: string,
     requestId?: string,
     includeDecisionMeta?: boolean,
-    excludedCampaignIds?: string[]
+    excludedCampaignIds?: string[],
+    rtbCpmOnly = false
 ) {
     const requestHost =
         readHostFromUrl(origin) || readHostFromUrl(referer) || readHostFromToken(pageHost);
@@ -3309,7 +3313,14 @@ export async function serveAd(
         return null;
     }
 
-    const campaigns = await getActiveCampaignsForServe();
+    const allCampaigns = await getActiveCampaignsForServe();
+    const campaigns = rtbCpmOnly ? allCampaigns.filter((campaign) =>
+        normalizeBillingModel(campaign.billing_model) === CampaignBillingModel.CPM &&
+        campaign.ad_size === adUnit.size &&
+        campaignCreativeMediaType(campaign.creative_payload) === 'IMAGE' &&
+        Boolean(campaign.image_url) &&
+        detectCreativeMode(campaign.target_url) !== CREATIVE_MODE_IMAGE_ONLY
+    ) : allCampaigns;
 
     const now = new Date();
     const deviceType = normalizeDeviceTarget(device);
@@ -3778,10 +3789,17 @@ export async function serveAd(
             ? null
             : `/click?cid=${winner.id}&uid=${adUnit.id}&ctx=${encodeURIComponent(clickContextToken)}${clickUrlSuffix}`;
 
+    const impressionNonce = crypto.randomBytes(9).toString('base64url');
+    const rtbCharge = rtbCpmOnly ? resolveEventCharge(winner, 'impression', {
+        predictedCtr: selected.predictedCtr, trustScore: selected.trustScore,
+        confidence: selected.confidence, modelScore: selected.modelScore,
+        seed: `${winner.id}:${adUnit.id}:${ip}:${impressionNonce}`,
+    }, winnerMode, campaignCreativeMediaType(winner.creative_payload)) : undefined;
     const impressionToken = encodeImpressionToken({
         cid: winner.id,
         uid: adUnit.id,
-        n: crypto.randomBytes(9).toString('base64url'),
+        n: impressionNonce,
+        ...(rtbCharge !== undefined ? { b: rtbCharge } : {}),
         exp: Math.floor(Date.now() / 1000) + IMPRESSION_TOKEN_TTL_SECONDS,
         d: deviceType,
         p: Number.isFinite(Number(selected.predictedCtr)) ? Number(selected.predictedCtr) : null,
@@ -3889,6 +3907,7 @@ export async function serveAd(
         trust_score: selected.trustScore,
         expected_ctr: winner.expected_ctr || null,
         impression_token: impressionToken,
+        ...(rtbCharge !== undefined ? { rtb_bid_cpm: rtbCharge * 1000 } : {}),
         refresh_interval_seconds: adUnit.refresh_interval_seconds || 0,
         ...(ALLOW_AD_DEBUG_META && includeDecisionMeta
             ? {
@@ -3992,7 +4011,8 @@ async function logImpression(
     country: string,
     userAgent: string | undefined,
     trainingContext: TrainingContext,
-    billingSignal: BillingSignal
+    billingSignal: BillingSignal,
+    fixedCharge?: number
 ): Promise<boolean> {
     try {
         let billedAmountRecorded = 0;
@@ -4028,7 +4048,9 @@ async function logImpression(
                 campaign.title,
                 campaign.description
             );
-            const incrementBy = resolveEventCharge(
+            if (fixedCharge !== undefined &&
+                normalizeBillingModel(campaign.billing_model) !== CampaignBillingModel.CPM) return false;
+            const incrementBy = fixedCharge ?? resolveEventCharge(
                 campaign,
                 'impression',
                 billingSignal,
@@ -4285,7 +4307,8 @@ export async function recordViewableImpression(
             platform: adUnit.platform,
             creativeMode: detectCreativeMode(campaignMeta.target_url),
         },
-        billingSignal
+        billingSignal,
+        tokenPayload.b
     );
 
     if (recorded) {

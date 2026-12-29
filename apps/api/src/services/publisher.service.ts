@@ -1,4 +1,13 @@
+import { resolveComplianceStatus } from '../utils/publisher-compliance-state';
 import crypto from 'crypto';
+
+function rethrowPublisherConflict(error: unknown): never {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
+        throw new Error('Website changed during verification or review. Reload and retry.');
+    }
+    throw error;
+}
+
 import { resolve4, resolve6, resolveTxt } from 'dns/promises';
 import {
     AdCategory,
@@ -1445,7 +1454,7 @@ export async function updatePublisherWebsite(
     const sharedIntegrationCode = await resolveStableUserIntegrationCode(userId, publisher.id);
 
     const updated = await prisma.publisher.update({
-        where: { id: publisher.id },
+        where: { id: publisher.id, user_id: userId, updated_at: publisher.updated_at, status: publisher.status, is_archived: false },
         data: {
             website_url: normalizedWebsiteUrl,
             domain,
@@ -1506,7 +1515,7 @@ export async function updatePublisherWebsite(
             created_at: true,
             updated_at: true,
         },
-    });
+    }).catch(rethrowPublisherConflict);
 
     if (updated.integration_code) {
         await syncUserIntegrationCode(userId, updated.integration_code);
@@ -1528,6 +1537,10 @@ export async function updatePublisherSitemap(
         throw new Error('Website not found');
     }
 
+    if (publisher.status === PublisherStatus.BANNED) {
+        throw new Error('This website is banned. Contact an administrator.');
+    }
+
     if (isPublisherArchived(publisher)) {
         throw new Error('Website is archived. Restore it before updating sitemap.');
     }
@@ -1542,7 +1555,7 @@ export async function updatePublisherSitemap(
         (publisher.status === PublisherStatus.APPROVED || Boolean(publisher.verified_at));
 
     const updated = await prisma.publisher.update({
-        where: { id: publisher.id },
+        where: { id: publisher.id, user_id: userId, updated_at: publisher.updated_at, status: publisher.status, is_archived: false },
         data: {
             sitemap_url: normalizedSitemap,
             sitemap_policy_verified: sitemapChanged ? false : publisher.sitemap_policy_verified,
@@ -1592,7 +1605,7 @@ export async function updatePublisherSitemap(
             created_at: true,
             updated_at: true,
         },
-    });
+    }).catch(rethrowPublisherConflict);
 
     return toWebsiteRecord(updated);
 }
@@ -1855,7 +1868,7 @@ export async function verifyPublisherWebsiteDomain(
     const verifiedAtAfterVerification = shouldResetDownstreamChecks ? null : publisher.verified_at;
 
     const updated = await prisma.publisher.update({
-        where: { id: publisher.id },
+        where: { id: publisher.id, user_id: userId, status: publisher.status, website_url: publisher.website_url, sitemap_url: publisher.sitemap_url, verification_token: token, is_archived: false },
         data: {
             domain_verified: result.verified,
             domain_auto_verified: method === 'AUTO' ? result.verified : false,
@@ -1924,7 +1937,7 @@ export async function verifyPublisherWebsiteDomain(
             created_at: true,
             updated_at: true,
         },
-    });
+    }).catch(rethrowPublisherConflict);
 
     if (updated.integration_code) {
         await syncUserIntegrationCode(userId, updated.integration_code);
@@ -2398,7 +2411,7 @@ export async function performFinalWebsiteVerification(
             : 'Final verification failed: Universal install script not detected';
 
     const updated = await prisma.publisher.update({
-        where: { id: publisher.id },
+        where: { id: publisher.id, user_id: userId, updated_at: publisher.updated_at, status: publisher.status, is_archived: false },
         data: {
             status: nextStatus,
             verified_at: nextVerifiedAt,
@@ -2444,7 +2457,7 @@ export async function performFinalWebsiteVerification(
             created_at: true,
             updated_at: true,
         },
-    });
+    }).catch(rethrowPublisherConflict);
 
     if (publisher.status !== nextStatus) {
         invalidateAdUnitResolutionCache();
@@ -2495,6 +2508,8 @@ export async function rescanPublisherCompliance(
             status: true,
             verified_at: true,
             is_archived: true,
+            updated_at: true,
+            auto_verification_note: true,
         },
     });
 
@@ -2514,16 +2529,18 @@ export async function rescanPublisherCompliance(
         });
 
     const previousStatus = publisher.status;
-    const nextStatus = !publisher.domain_verified || !allChecksPassed
-        ? !complianceScan.clean
-            ? PublisherStatus.BANNED
-            : PublisherStatus.PENDING
-        : previousStatus === PublisherStatus.APPROVED && Boolean(publisher.verified_at)
-          ? PublisherStatus.APPROVED
-          : PublisherStatus.PENDING;
+    const nextStatus = resolveComplianceStatus({
+        previous: previousStatus, domainVerified: publisher.domain_verified,
+        checksPassed: allChecksPassed, contentClean: complianceScan.clean,
+        previouslyVerified: Boolean(publisher.verified_at),
+    });
     const verifiedAt =
         nextStatus === PublisherStatus.APPROVED ? publisher.verified_at || new Date() : null;
-    const note = !publisher.domain_verified
+    const note = nextStatus === PublisherStatus.REJECTED
+        ? publisher.auto_verification_note || 'Website remains rejected pending explicit administrator review.'
+        : previousStatus === PublisherStatus.BANNED
+        ? publisher.auto_verification_note || 'Website remains banned pending explicit administrator review.'
+        : !publisher.domain_verified
         ? 'Compliance re-scan failed: domain verification is missing.'
         : !complianceScan.clean
           ? buildComplianceBanNote('Compliance re-scan blocked', complianceScan)
@@ -2535,8 +2552,8 @@ export async function rescanPublisherCompliance(
                 ? 'Compliance re-scan passed. Website remains approved.'
                 : 'Compliance re-scan passed. Website is clean and pending admin review.';
 
-    const updated = await prisma.publisher.update({
-        where: { id: publisher.id },
+    const applied = await prisma.publisher.updateMany({
+        where: { id: publisher.id, status: previousStatus, updated_at: publisher.updated_at, is_archived: false },
         data: {
             status: nextStatus,
             verified_at: verifiedAt,
@@ -2547,34 +2564,20 @@ export async function rescanPublisherCompliance(
             auto_verification_checked_at: new Date(),
             auto_verification_note: note,
         },
-        select: {
-            id: true,
-            domain: true,
-            status: true,
-            verified_at: true,
-            auto_verification_note: true,
-            auto_verification_checked_at: true,
-        },
     });
+    if (applied.count !== 1) {
+        throw new Error('Website changed during compliance scan. Retry with the latest state.');
+    }
+    const updated = { id: publisher.id, domain: publisher.domain, status: nextStatus,
+        verified_at: verifiedAt, auto_verification_note: note };
 
     if (previousStatus !== nextStatus) {
         invalidateAdUnitResolutionCache();
     }
 
-    if (nextStatus === PublisherStatus.BANNED) {
+    if (nextStatus === PublisherStatus.BANNED && previousStatus !== PublisherStatus.BANNED) {
         await writeComplianceAuditEvent({
             action: 'publisher.auto_banned_after_compliance_rescan',
-            publisherId: publisher.id,
-            trigger: options?.trigger || 'manual',
-            previousStatus,
-            nextStatus,
-            complianceScan,
-            sitemapPolicy,
-            integrationDetected: snippetCheck.detected,
-        });
-    } else if (previousStatus === PublisherStatus.BANNED) {
-        await writeComplianceAuditEvent({
-            action: 'publisher.auto_ban_cleared_pending_review',
             publisherId: publisher.id,
             trigger: options?.trigger || 'manual',
             previousStatus,

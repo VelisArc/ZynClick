@@ -647,6 +647,8 @@ app.get('/health', async () => {
         timestamp: new Date().toISOString(),
         service: 'ZynClick Network API',
         version: '1.2.0',
+        revision: /^[a-f0-9]{40,64}$/i.test(process.env.RELEASE_REVISION || '')
+            ? process.env.RELEASE_REVISION : null,
         database: dbConnected ? 'connected' : 'disconnected',
         redis: redisReady ? 'connected' : 'disconnected',
         redis_status: redis.status,

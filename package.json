@@ -16,6 +16,7 @@
     "lint": "turbo run lint",
     "test": "npm run test --workspace apps/api",
     "test:runtime": "node deploy/api-local-smoke.cjs",
+    "verify:production": "node deploy/verify-production.mjs",
     "check:ecosystem": "node deploy/check-ecosystem.mjs",
     "format": "prettier --write \"**/*.{ts,tsx,md,json}\"",
     "clean": "turbo run clean && rm -rf node_modules"

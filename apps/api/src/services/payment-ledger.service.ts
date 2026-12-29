@@ -104,6 +104,8 @@ export function withLedgerMetadata(existingNotes: unknown, meta: LedgerMetaInput
     const retentionUntilIso = meta.retentionUntil ? meta.retentionUntil.toISOString() : null;
     return {
         ...toObject(existingNotes),
+        // Extensions cannot override the canonical fields covered by the integrity hash.
+        ...(meta.extra || {}),
         balance_bucket: meta.bucket,
         ledger_effect_amount: roundMoney(meta.effectAmount),
         ledger_effect_applied: applied,
@@ -120,8 +122,26 @@ export function withLedgerMetadata(existingNotes: unknown, meta: LedgerMetaInput
             referenceId: meta.referenceId,
             retentionUntil: retentionUntilIso,
         }),
-        ...(meta.extra || {}),
     };
+}
+
+/** Verify metadata written by withLedgerMetadata. Older entries may have no hash. */
+export function verifyLedgerMetadata(notes: unknown): 'legacy' | 'valid' | 'invalid' {
+    const record = toObject(notes);
+    if (record.integrity_hash == null) return 'legacy';
+    const bucket = record.balance_bucket;
+    const amount = Number(record.ledger_effect_amount);
+    if ((bucket !== 'WALLET' && bucket !== 'AD_CREDIT') || !Number.isFinite(amount) ||
+        typeof record.ledger_effect_applied !== 'boolean' || typeof record.ledger_event !== 'string') {
+        return 'invalid';
+    }
+    const expected = createIntegrityHash({
+        bucket, effectAmount: amount, applied: record.ledger_effect_applied, event: record.ledger_event,
+        referenceType: typeof record.ledger_reference_type === 'string' ? record.ledger_reference_type : null,
+        referenceId: typeof record.ledger_reference_id === 'string' ? record.ledger_reference_id : null,
+        retentionUntil: typeof record.retention_until === 'string' ? record.retention_until : null,
+    });
+    return record.integrity_hash === expected ? 'valid' : 'invalid';
 }
 
 export function getLedgerEffectForTransaction(
@@ -146,6 +166,11 @@ export function getLedgerEffectForTransaction(
             ? notes.ledger_effect_applied
             : undefined;
     const explicitAmount = Number(notes.ledger_effect_amount);
+
+    // An explicit unapplied entry must never be inferred as a successful balance change.
+    if (explicitBucket && explicitApplied === false) {
+        return { walletDelta: 0, adCreditDelta: 0, bucket: explicitBucket, applied: false };
+    }
 
     if (
         explicitBucket &&
@@ -256,6 +281,7 @@ export async function calculateUserBalanceIntegrity(userId: string) {
     const totals = transactions.reduce(
         (acc, transaction) => {
             const effect = getLedgerEffectForTransaction(transaction);
+            if (verifyLedgerMetadata(transaction.notes) === 'invalid') acc.invalidIntegrityHashes += 1;
             acc.walletExpected = roundMoney(acc.walletExpected + effect.walletDelta);
             acc.adCreditExpected = roundMoney(acc.adCreditExpected + effect.adCreditDelta);
             if (transaction.type === PaymentType.DEPOSIT && transaction.status === PaymentStatus.PENDING) {
@@ -278,6 +304,7 @@ export async function calculateUserBalanceIntegrity(userId: string) {
             pendingDeposits: 0,
             expiredDeposits: 0,
             pendingWithdrawals: 0,
+            invalidIntegrityHashes: 0,
         }
     );
 
@@ -300,8 +327,9 @@ export async function calculateUserBalanceIntegrity(userId: string) {
         pending_deposits: totals.pendingDeposits,
         expired_deposits: totals.expiredDeposits,
         pending_withdrawals: totals.pendingWithdrawals,
+        invalid_integrity_hashes: totals.invalidIntegrityHashes,
         requires_manual_review:
-            Math.abs(walletDelta) >= 0.01 || Math.abs(adCreditDelta) >= 0.01,
+            totals.invalidIntegrityHashes > 0 || Math.abs(walletDelta) >= 0.01 || Math.abs(adCreditDelta) >= 0.01,
         ledger_entries: transactions.length,
     };
 }

@@ -1,5 +1,8 @@
 import { redis } from '../lib/redis';
 import {
+    claimOptimizerWork, finishOptimizerWork, nextOptimizerAttempt, recoverOptimizerClaims,
+} from './optimizer-work-queue';
+import {
     trainRealtimeModel,
     type RealtimeModelSignal,
 } from './realtime-model.service';
@@ -38,6 +41,9 @@ export type OptimizerOfflineQueueSummary = {
     source: string;
     processed: number;
     failed: number;
+    recovered: number;
+    retried: number;
+    dead_lettered: number;
     queue_depth: number;
     batch_size: number;
     replay_learning_multiplier: number;
@@ -54,7 +60,7 @@ function isRealtimeModelSignal(value: unknown): value is RealtimeModelSignal {
     }
 
     const record = value as Record<string, unknown>;
-    const label = Number(record.label);
+    const label = record.label;
     return (
         typeof record.campaignId === 'string' &&
         typeof record.campaignCategory === 'string' &&
@@ -86,8 +92,10 @@ export async function queueOptimizerTrainingSignal(
     };
 
     try {
-        await redis.rpush(OFFLINE_QUEUE_KEY, JSON.stringify(payload));
-        await redis.ltrim(OFFLINE_QUEUE_KEY, -OFFLINE_QUEUE_MAX_ITEMS, -1);
+        const result = await redis.multi()
+            .rpush(OFFLINE_QUEUE_KEY, JSON.stringify(payload))
+            .ltrim(OFFLINE_QUEUE_KEY, -OFFLINE_QUEUE_MAX_ITEMS, -1).exec();
+        if (!result || result.some(([error]) => error)) return false;
         return true;
     } catch {
         return false;
@@ -114,6 +122,9 @@ export async function drainOptimizerTrainingQueue(options?: {
             source,
             processed: 0,
             failed: 0,
+            recovered: 0,
+            retried: 0,
+            dead_lettered: 0,
             queue_depth: 0,
             batch_size: batchSize,
             replay_learning_multiplier: OFFLINE_QUEUE_REPLAY_LEARNING_MULTIPLIER,
@@ -121,23 +132,18 @@ export async function drainOptimizerTrainingQueue(options?: {
         };
     }
 
-    const items: string[] = [];
-    for (let index = 0; index < batchSize; index += 1) {
-        const item = await redis.lpop(OFFLINE_QUEUE_KEY);
-        if (!item) {
-            break;
-        }
-        items.push(item);
-    }
-
+    const recovered = await recoverOptimizerClaims();
     let processed = 0;
     let failed = 0;
-    for (const raw of items) {
+    let retried = 0;
+    let deadLettered = 0;
+    for (let index = 0; index < batchSize; index += 1) {
+        const claim = await claimOptimizerWork();
+        if (!claim) break;
         try {
-            const parsed = JSON.parse(String(raw || '{}')) as QueuedOptimizerTrainingSignal;
+            const parsed = JSON.parse(claim.raw) as QueuedOptimizerTrainingSignal;
             if (!isRealtimeModelSignal(parsed)) {
-                failed += 1;
-                continue;
+                throw new Error('Invalid optimizer signal');
             }
             await trainRealtimeModel(
                 {
@@ -150,12 +156,19 @@ export async function drainOptimizerTrainingQueue(options?: {
                     creativeMode: parsed.creativeMode,
                     label: parsed.label,
                 },
-                { learningRateMultiplier: OFFLINE_QUEUE_REPLAY_LEARNING_MULTIPLIER }
+                { learningRateMultiplier: OFFLINE_QUEUE_REPLAY_LEARNING_MULTIPLIER, strict: true }
             );
-            processed += 1;
         } catch {
             failed += 1;
+            const next = nextOptimizerAttempt(claim.raw);
+            if (await finishOptimizerWork(claim.id, next.outcome, next.payload)) {
+                if (next.outcome === 'retry') retried += 1;
+                else deadLettered += 1;
+            }
+            continue;
         }
+        // An acknowledgement failure leaves the claim recoverable after its visibility timeout.
+        if (await finishOptimizerWork(claim.id, 'ack')) processed += 1;
     }
 
     const queueDepth = await redis.llen(OFFLINE_QUEUE_KEY).catch(() => 0);
@@ -163,6 +176,9 @@ export async function drainOptimizerTrainingQueue(options?: {
         source,
         processed,
         failed,
+        recovered,
+        retried,
+        dead_lettered: deadLettered,
         queue_depth: Number(queueDepth || 0),
         batch_size: batchSize,
         replay_learning_multiplier: OFFLINE_QUEUE_REPLAY_LEARNING_MULTIPLIER,
@@ -185,6 +201,8 @@ export async function drainOptimizerTrainingQueue(options?: {
 
 export async function getOptimizerOfflineQueueDiagnostics(): Promise<{
     queue_depth: number;
+    pending_claims: number;
+    dead_letter_depth: number;
     max_items: number;
     batch_size: number;
     replay_learning_multiplier: number;
@@ -193,6 +211,8 @@ export async function getOptimizerOfflineQueueDiagnostics(): Promise<{
     if (!isRedisReady()) {
         return {
             queue_depth: 0,
+            pending_claims: 0,
+            dead_letter_depth: 0,
             max_items: OFFLINE_QUEUE_MAX_ITEMS,
             batch_size: OFFLINE_QUEUE_BATCH_SIZE,
             replay_learning_multiplier: OFFLINE_QUEUE_REPLAY_LEARNING_MULTIPLIER,
@@ -200,9 +220,11 @@ export async function getOptimizerOfflineQueueDiagnostics(): Promise<{
         };
     }
 
-    const [queueDepth, lastDrainRaw] = await Promise.all([
+    const [queueDepth, lastDrainRaw, pendingClaims, deadLetterDepth] = await Promise.all([
         redis.llen(OFFLINE_QUEUE_KEY).catch(() => 0),
         redis.get(OFFLINE_QUEUE_SUMMARY_KEY).catch(() => null),
+        redis.zcard('optimizer:offline-training:deadlines:v1').catch(() => 0),
+        redis.llen('optimizer:offline-training:dead:v1').catch(() => 0),
     ]);
 
     let lastDrain: OptimizerOfflineQueueSummary | null = null;
@@ -216,6 +238,8 @@ export async function getOptimizerOfflineQueueDiagnostics(): Promise<{
 
     return {
         queue_depth: Number(queueDepth || 0),
+        pending_claims: pendingClaims,
+        dead_letter_depth: deadLetterDepth,
         max_items: OFFLINE_QUEUE_MAX_ITEMS,
         batch_size: OFFLINE_QUEUE_BATCH_SIZE,
         replay_learning_multiplier: OFFLINE_QUEUE_REPLAY_LEARNING_MULTIPLIER,

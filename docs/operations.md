@@ -35,3 +35,25 @@ Build the API and web workspaces using the root lockfile. Back up the database
 before schema changes. In the Amplify backend deployment, check Compose service
 health and the public HTTPS `/health` and `/ready` endpoints after rollout.
 Retain the previous image and database backup for recovery.
+
+Set `RELEASE_REVISION` to the deployed Git commit. After rollout, set
+`PRODUCTION_API_URL` to the public HTTPS API base and `EXPECTED_RELEASE_REVISION`
+to that commit, then run `npm run verify:production`. The command checks liveness,
+readiness and the reported revision with bounded retries. An omitted expected
+revision checks availability only.
+
+## Optimizer replay and financial integrity
+
+Optimizer replay claims a signal before training and acknowledges it after the
+shared model update. Expired claims are recovered after five minutes. Failed
+signals are retried up to three times and then retained in a bounded dead-letter
+list. Replay is at-least-once, so a crash after training can repeat an update.
+The Redis scripts require a single Redis instance. Monitor pending claims and
+dead-letter depth in optimizer diagnostics.
+
+Balance integrity diagnostics verify the checksum of ledger metadata when present.
+Legacy entries without a checksum remain supported. The checksum detects accidental
+changes and is not a cryptographic signature. Investigate mismatches before adjusting balances.
+
+Upload cleanup includes nested creative assets and rotates its directory scan.
+Retention settings still determine when terminal and orphaned assets may be removed.

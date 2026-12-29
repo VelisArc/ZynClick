@@ -1,5 +1,5 @@
 import { CampaignStatus } from '@prisma/client';
-import { readdir, stat, unlink } from 'fs/promises';
+import { readdir, lstat, unlink } from 'fs/promises';
 import { resolve, sep } from 'path';
 import prisma from '../lib/prisma';
 
@@ -40,6 +40,7 @@ const UPLOAD_CLEANUP_FILE_LIMIT = Math.max(
     Number.parseInt(process.env.UPLOAD_CLEANUP_FILE_LIMIT || '500', 10) || 500,
     25
 );
+let lastScannedFilename = '';
 
 type ProtectionReason = 'live_campaign' | 'terminal_campaign_grace' | 'support_attachment';
 
@@ -97,6 +98,24 @@ function recordProtection(
     }
 }
 
+/** Creative payloads can reference video, poster and alternate assets as nested JSON. */
+function collectUploadFiles(value: unknown): string[] {
+    const pending: unknown[] = [value];
+    const files = new Set<string>();
+    while (pending.length) {
+        const item = pending.pop();
+        if (typeof item === 'string') {
+            const upload = resolveInternalUploadFile(item);
+            if (upload) files.add(upload.filename);
+        } else if (Array.isArray(item)) {
+            pending.push(...item);
+        } else if (item && typeof item === 'object') {
+            pending.push(...Object.values(item));
+        }
+    }
+    return [...files];
+}
+
 export async function cleanupInactiveUploadAssets(params?: {
     now?: Date;
     fileLimit?: number;
@@ -109,6 +128,7 @@ export async function cleanupInactiveUploadAssets(params?: {
         prisma.campaign.findMany({
             select: {
                 image_url: true,
+                creative_payload: true,
                 status: true,
                 updated_at: true,
                 end_date: true,
@@ -127,15 +147,11 @@ export async function cleanupInactiveUploadAssets(params?: {
     ]);
 
     for (const campaign of campaigns) {
-        const upload = resolveInternalUploadFile(campaign.image_url);
-        if (!upload) {
-            continue;
-        }
+        const filenames = collectUploadFiles([campaign.image_url, campaign.creative_payload]);
 
         if (LIVE_CAMPAIGN_STATUSES.has(campaign.status)) {
-            recordProtection(protectedFiles, upload.filename, {
-                until: Number.MAX_SAFE_INTEGER,
-                reason: 'live_campaign',
+            for (const filename of filenames) recordProtection(protectedFiles, filename, {
+                until: Number.MAX_SAFE_INTEGER, reason: 'live_campaign',
             });
             continue;
         }
@@ -145,7 +161,7 @@ export async function cleanupInactiveUploadAssets(params?: {
                 new Date(campaign.updated_at).getTime(),
                 campaign.end_date ? new Date(campaign.end_date).getTime() : 0
             );
-            recordProtection(protectedFiles, upload.filename, {
+            for (const filename of filenames) recordProtection(protectedFiles, filename, {
                 until: referenceTime + COMPLETED_CAMPAIGN_UPLOAD_RETENTION_MS,
                 reason: 'terminal_campaign_grace',
             });
@@ -166,7 +182,12 @@ export async function cleanupInactiveUploadAssets(params?: {
 
     let filenames: string[];
     try {
-        filenames = (await readdir(UPLOAD_DIR)).slice(0, params?.fileLimit || UPLOAD_CLEANUP_FILE_LIMIT);
+        const all = (await readdir(UPLOAD_DIR)).sort();
+        const limit = Math.max(1, Math.min(params?.fileLimit || UPLOAD_CLEANUP_FILE_LIMIT, 10000));
+        const next = all.findIndex((name) => name > lastScannedFilename);
+        const start = next < 0 ? 0 : next;
+        filenames = [...all.slice(start), ...all.slice(0, start)].slice(0, limit);
+        lastScannedFilename = filenames[filenames.length - 1] || '';
     } catch {
         return {
             ran_at: now.toISOString(),
@@ -202,7 +223,7 @@ export async function cleanupInactiveUploadAssets(params?: {
         }
 
         try {
-            const fileStats = await stat(target);
+            const fileStats = await lstat(target);
             if (!fileStats.isFile()) {
                 continue;
             }

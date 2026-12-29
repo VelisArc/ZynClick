@@ -42,6 +42,14 @@
                     <button id="adminSupportTicketsRefreshBtn" class="btn btn-dark" type="button">Refresh</button>
                 </div>
             </div>
+            <div class="summary-status-row">
+                <p id="supportQueueHealth" class="muted" role="status">Loading queue health...</p>
+                <div class="action-row">
+                    <button id="supportTriageToggle" class="btn btn-light" type="button" aria-pressed="false">Show overdue</button>
+                    <button id="supportTriageFirst" class="btn btn-light" type="button" style="display:none">First overdue page</button>
+                    <button id="supportTriageNext" style="display:none" class="btn btn-light" type="button">Next overdue page</button>
+                </div>
+            </div>
             <div class="admin-filter-bar">
                 <select id="adminSupportTicketsStatus">
                     <option value="ALL">All Statuses</option>
@@ -91,7 +99,7 @@
 
     <script src="/app-config.js?v=20260312r2"></script>
     <script src="/assets/vendor/purify.min.js"></script>
-    <script src="/script.js?v=20260317r64"></script>
+    <script src="/script.js?v=20260317r65"></script>
 </body>
 
 </html>

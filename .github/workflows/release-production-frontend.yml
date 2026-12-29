@@ -1,0 +1,91 @@
+name: Release production frontend
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: zynclick-production-frontend
+  cancel-in-progress: false
+
+jobs:
+  release:
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    env:
+      AWS_REGION: ${{ vars.PRODUCTION_AWS_REGION }}
+      ROLE_ARN: ${{ vars.PRODUCTION_AWS_ROLE_ARN }}
+      APP_ID: ${{ vars.PRODUCTION_AMPLIFY_APP_ID }}
+      FRONTEND_URL: ${{ vars.PRODUCTION_FRONTEND_URL }}
+    steps:
+      - name: Validate configuration and source revision
+        shell: bash
+        env:
+          REPO_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == refs/heads/main ]] || { echo "Select main."; exit 1; }
+          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]] || exit 1
+          [[ "$AWS_REGION" =~ ^[a-z]{2}(-[a-z]+)+-[0-9]+$ ]] || { echo "Configure AWS region."; exit 1; }
+          [[ "$ROLE_ARN" =~ ^arn:aws:iam::[0-9]{12}:role/[A-Za-z0-9_+=,.@/-]+$ ]] || { echo "Configure AWS role."; exit 1; }
+          [[ "$APP_ID" =~ ^[A-Za-z0-9]+$ ]] || { echo "Configure Amplify app ID."; exit 1; }
+          [[ "$FRONTEND_URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?/?$ ]] || { echo "Configure HTTPS frontend URL."; exit 1; }
+          head=$(curl -fsS -H "Authorization: Bearer $REPO_TOKEN" -H 'Accept: application/vnd.github+json' "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/commits/main" | jq -r .sha)
+          [[ "$head" == "$GITHUB_SHA" ]] || { echo "Main changed; dispatch the latest revision."; exit 1; }
+      - name: Assume production AWS role
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          token_file=$(mktemp)
+          trap 'rm -f "$token_file"' EXIT
+          curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=sts.amazonaws.com" | jq -er .value > "$token_file"
+          creds=$(aws sts assume-role-with-web-identity --role-arn "$ROLE_ARN" --role-session-name "zynclick-frontend-$GITHUB_RUN_ID" --web-identity-token "file://$token_file" --duration-seconds 3600 --output json)
+          for name in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN; do
+            case "$name" in
+              AWS_ACCESS_KEY_ID) field=AccessKeyId ;;
+              AWS_SECRET_ACCESS_KEY) field=SecretAccessKey ;;
+              AWS_SESSION_TOKEN) field=SessionToken ;;
+            esac
+            value=$(jq -er ".Credentials.$field" <<< "$creds")
+            echo "::add-mask::$value"
+            printf '%s=%s\n' "$name" "$value" >> "$GITHUB_ENV"
+          done
+      - name: Release Amplify branch and verify
+        shell: bash
+        run: |
+          set -euo pipefail
+          repository=$(aws amplify get-app --app-id "$APP_ID" --query 'app.repository' --output text)
+          repository=${repository%.git}
+          [[ "${repository,,}" == "https://github.com/${GITHUB_REPOSITORY,,}" ]] || { echo "Amplify repository mismatch."; exit 1; }
+          domain=$(aws amplify get-app --app-id "$APP_ID" --query 'app.defaultDomain' --output text)
+          [[ "${FRONTEND_URL%/}" == "https://main.$domain" ]] || { echo "Frontend URL must match the Amplify main branch domain."; exit 1; }
+          aws amplify get-branch --app-id "$APP_ID" --branch-name main >/dev/null
+          job=$(aws amplify start-job --app-id "$APP_ID" --branch-name main --job-type RELEASE --commit-id "$GITHUB_SHA" --query 'jobSummary.jobId' --output text)
+          [[ "$job" =~ ^[0-9]+$ ]] || { echo "Invalid Amplify job ID."; exit 1; }
+          echo "Amplify release job $job"
+          for attempt in $(seq 1 100); do
+            summary=$(aws amplify get-job --app-id "$APP_ID" --branch-name main --job-id "$job" --query 'job.summary' --output json)
+            status=$(jq -r .status <<< "$summary")
+            revision=$(jq -r .commitId <<< "$summary")
+            case "$status" in
+              SUCCEED)
+                [[ "$revision" == "$GITHUB_SHA" ]] || { echo "Amplify released a different revision."; exit 1; }
+                break ;;
+              FAILED|CANCELLED) echo "Amplify release $status"; exit 1 ;;
+              CREATED|PENDING|PROVISIONING|RUNNING|CANCELLING) ;;
+              *) echo "Unexpected Amplify status: $status"; exit 1 ;;
+            esac
+            if [[ "$attempt" == 100 ]]; then echo "Amplify release timed out."; exit 1; fi
+            sleep 25
+          done
+          page=$(mktemp)
+          trap 'rm -f "$page"' EXIT
+          curl -fsSL --max-time 20 "$FRONTEND_URL/" -o "$page"
+          grep -qi zynclick "$page" || { echo "Frontend content check failed."; exit 1; }
+          curl -fsS --max-time 20 "$FRONTEND_URL/health" | jq -e '.status == "ok"' >/dev/null
+          echo "Frontend release and backend proxy verified for $GITHUB_SHA"

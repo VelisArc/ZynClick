@@ -96,3 +96,20 @@ through a trusted independent channel before running the helper. If an update
 fails partway through, correct the failure and rerun it. Dispatch the release
 workflow on main after configuration succeeds. The helper does not provision
 a host or change the backend environment.
+
+### Production frontend release
+
+The manually dispatched **Release production frontend** workflow starts an
+Amplify Hosting release for the connected `main` branch and checks its
+reported commit, public page and backend health proxy. Deploy the backend
+first when both components change.
+
+Configure the GitHub `production` environment variables
+`PRODUCTION_AWS_REGION`, `PRODUCTION_AWS_ROLE_ARN`,
+`PRODUCTION_AMPLIFY_APP_ID` and `PRODUCTION_FRONTEND_URL`. The role must trust
+GitHub's OIDC provider for this repository and production environment, with
+`sts:AssumeRoleWithWebIdentity` and audience `sts.amazonaws.com`. Scope its
+permissions to the intended Amplify app and branch for GetApp, GetBranch,
+StartJob and GetJob. The frontend URL must match the default Amplify main branch HTTPS URL. The Amplify app must be connected to this repository.
+The workflow requires AWS CLI, jq and curl on the runner. Review existing
+Amplify automatic builds before dispatching to avoid duplicate releases.

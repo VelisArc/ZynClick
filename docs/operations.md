@@ -235,3 +235,5 @@ and workspace sessions for the account. Issue a replacement after signing in
 again. Ordinary sign-out leaves server credentials active.
 
 Release backups are read back with PostgreSQL archive tools before deployment. The release also checks AI archive compression when enabled and writes SHA-256 sidecars. Copy the archives and their sidecars to durable off-host storage. Validate with `sha256sum -c FILE.sha256` from the backup directory. A readable archive does not replace a periodic restore drill on an isolated database.
+
+Run an isolated restore drill with `sh deploy/amplify/restore-drill.sh /path/to/database.dump` on a Docker host with the PostgreSQL 17 image available. It verifies the checksum, restores into a disposable network-isolated container, and checks core tables. Set `ZYNCLICK_RESTORE_TMPFS_SIZE` for larger archives. The drill requires sufficient host memory and never connects to the production database.

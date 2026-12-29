@@ -100,3 +100,49 @@ body:is([data-page="login"],[data-page="signup"]) :is(.auth-card,.info-card)::af
 @media (max-width: 760px) {
   body:is([data-page="login"],[data-page="signup"]) .auth-layout { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Shared surfaces take precedence over the older page-specific decoration. */
+body.app-shell-active .app-shell .app-content :is(.panel,.summary-card,.workspace-page-hero,.dashboard-beacon-card,.card,.service-card,.form-section,.table-wrap,.workspace-toolbar,.website-sidecard,.payment-method-card,.workflow-card),
+body:is([data-page="login"],[data-page="signup"]) :is(.auth-card,.info-card),
+body.landing-page .public-content :is(.panel,.card,.summary-card) {
+  background: #fff !important;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 0 !important;
+  box-shadow: 0 4px 6px -1px rgb(15 23 42 / .05) !important;
+  color: #0f172a !important;
+}
+body.app-shell-active .app-shell .app-content .dashboard-beacon-card {
+  background: #eff6ff !important;
+  border-color: #bfdbfe !important;
+}
+body.app-shell-active .app-content .dashboard-beacon-card :is(strong,p) { color: #1e3a8a !important; }
+body.app-shell-active .app-content :is(h1,h2,h3,h4),
+body:is([data-page="login"],[data-page="signup"]) :is(h1,h2,h3),
+body.landing-page .public-content :is(h1,h2,h3) {
+  font-family: Outfit, "Segoe UI", sans-serif !important;
+  color: #0f172a !important;
+}
+body.app-shell-active .app-shell :is(.app-topbar,.app-sidebar) {
+  background: #fff !important;
+  border-color: #e2e8f0 !important;
+  box-shadow: none !important;
+}
+body.app-shell-active .app-sidebar .nav-icon {
+  background: #f1f5f9 !important;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 0 !important;
+  color: #475569 !important;
+}
+body.app-shell-active .app-sidebar :is(a.active,a[aria-current="page"]) .nav-icon {
+  background: #dbeafe !important;
+  border-color: #bfdbfe !important;
+  color: #1d4ed8 !important;
+}
+body.app-shell-active .app-content .btn,
+body:is([data-page="login"],[data-page="signup"]) .btn {
+  border-radius: 0 !important;
+}
+body.app-shell-active .app-content :is(input,select,textarea),
+body:is([data-page="login"],[data-page="signup"]) :is(input,select,textarea) {
+  border-radius: 0 !important;
+}

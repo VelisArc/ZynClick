@@ -6701,7 +6701,7 @@ body[data-page="websites"].app-shell-active .panel-head {
 .admin-profile-creative-fallback,
 .admin-profile-modal-body .table-wrap,
 .status-chip {
-  border-radius: 0 !important;
+  border-radius: 0;
 }
 
 .admin-profile-modal-card {
@@ -7728,7 +7728,7 @@ body.app-shell-active .dashboard-page {
 
 body.app-shell-active .panel,
 body.app-shell-active .summary-card {
-  border-radius: 6px !important;
+  border-radius: 6px;
   border-color: var(--app-shell-line);
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.98) 0%, rgba(250, 252, 255, 0.97) 100%);
   box-shadow: 0 10px 24px rgba(37, 99, 235, 0.06);
@@ -7843,7 +7843,7 @@ body.app-shell-active .websites-guidance-note,
 body.app-shell-active .integration-adtype-item,
 body.app-shell-active .output,
 body.app-shell-active .action-dropdown {
-  border-radius: 4px !important;
+  border-radius: 4px;
 }
 
 @media (max-width: 1100px) {
@@ -8197,8 +8197,8 @@ body.app-shell-active .dashboard-page {
 
 body.app-shell-active .panel,
 body.app-shell-active .summary-card {
-  border-radius: 20px !important;
-  border: 1px solid var(--workspace-border) !important;
+  border-radius: 20px;
+  border: 1px solid var(--workspace-border);
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.99) 0%, rgba(248, 251, 255, 0.97) 100%);
   box-shadow: var(--workspace-shadow-soft);
@@ -8387,10 +8387,10 @@ body.app-shell-active .btn {
 }
 
 body.app-shell-active .table-wrap {
-  border-radius: 18px !important;
-  border: 1px solid var(--workspace-border) !important;
-  background: linear-gradient(180deg, #ffffff 0%, #fbfdff 100%) !important;
-  box-shadow: var(--workspace-shadow-soft) !important;
+  border-radius: 18px;
+  border: 1px solid var(--workspace-border);
+  background: linear-gradient(180deg, #ffffff 0%, #fbfdff 100%);
+  box-shadow: var(--workspace-shadow-soft);
   overflow: auto;
 }
 
@@ -8432,10 +8432,10 @@ body.app-shell-active .websites-insight-card,
 body.app-shell-active .onboard-step-card,
 body.app-shell-active .integration-adtype-item,
 body.app-shell-active .action-dropdown {
-  border-radius: 18px !important;
-  border: 1px solid var(--workspace-border) !important;
-  background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%) !important;
-  box-shadow: var(--workspace-shadow-soft) !important;
+  border-radius: 18px;
+  border: 1px solid var(--workspace-border);
+  background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
+  box-shadow: var(--workspace-shadow-soft);
 }
 
 .workspace-page-hero {
@@ -8660,7 +8660,7 @@ body.app-shell-active .service-grid.two-col > .panel {
 
   body.app-shell-active .panel,
   body.app-shell-active .summary-card {
-    border-radius: 18px !important;
+    border-radius: 18px;
   }
 
   body.app-shell-active .app-topbar-brand .brand-mark {
@@ -8836,9 +8836,9 @@ body:not(.landing-page) .payment-method-card,
 body:not(.landing-page) table,
 body:not(.landing-page) .auth-card,
 body:not(.landing-page) .info-card {
-  border-radius: 8px !important;
+  border-radius: 8px;
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.99) 0%, rgba(246, 250, 255, 0.96) 100%);
-  border-color: rgba(148, 163, 184, 0.18) !important;
+  border-color: rgba(148, 163, 184, 0.18);
   box-shadow: 0 18px 40px rgba(15, 23, 42, 0.06);
 }
 
@@ -8850,7 +8850,7 @@ body:not(.landing-page) .app-icon-btn,
 body:not(.landing-page) .app-profile-toggle,
 body:not(.landing-page) .app-sidebar-toggle,
 body:not(.landing-page) .nav-cta {
-  border-radius: 8px !important;
+  border-radius: 8px;
 }
 
 body:not(.landing-page) input,
@@ -8915,20 +8915,20 @@ body:not(.landing-page) .website-delivery-box,
 body:not(.landing-page) .payment-method-card,
 body:not(.landing-page) .auth-card,
 body:not(.landing-page) .info-card {
-  background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%) !important;
-  border-color: rgba(148, 163, 184, 0.16) !important;
-  box-shadow: 0 16px 34px rgba(15, 23, 42, 0.05) !important;
+  background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
+  border-color: rgba(148, 163, 184, 0.16);
+  box-shadow: 0 16px 34px rgba(15, 23, 42, 0.05);
 }
 
 body:not(.landing-page) .dashboard-beacon-card,
 body:not(.landing-page) .reports-hero-range {
-  background: linear-gradient(135deg, #0f172a 0%, #1e3a5f 100%) !important;
-  color: #f8fbff !important;
+  background: linear-gradient(135deg, #0f172a 0%, #1e3a5f 100%);
+  color: #f8fbff;
 }
 
 body:not(.landing-page) .dashboard-beacon-card p,
 body:not(.landing-page) .dashboard-beacon-label {
-  color: rgba(226, 232, 240, 0.9) !important;
+  color: rgba(226, 232, 240, 0.9);
 }
 
 body:not(.landing-page) .btn,
@@ -8936,13 +8936,13 @@ body:not(.landing-page) .app-icon-btn,
 body:not(.landing-page) .app-profile-toggle,
 body:not(.landing-page) .app-sidebar-toggle,
 body:not(.landing-page) .nav-cta {
-  background-image: none !important;
+  background-image: none;
 }
 
 body:not(.landing-page) .btn-dark {
-  background: #0f172a !important;
-  border-color: #0f172a !important;
-  color: #ffffff !important;
+  background: #0f172a;
+  border-color: #0f172a;
+  color: #ffffff;
 }
 
 body:not(.landing-page) .btn-light,
@@ -8950,28 +8950,28 @@ body:not(.landing-page) .nav-cta,
 body:not(.landing-page) .app-icon-btn,
 body:not(.landing-page) .app-profile-toggle,
 body:not(.landing-page) .app-sidebar-toggle {
-  background: #ffffff !important;
-  color: #1e293b !important;
-  border-color: rgba(148, 163, 184, 0.2) !important;
-  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.04) !important;
+  background: #ffffff;
+  color: #1e293b;
+  border-color: rgba(148, 163, 184, 0.2);
+  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.04);
 }
 
 body.app-shell-active .app-sidebar {
-  background: linear-gradient(180deg, #ffffff 0%, #f7faff 100%) !important;
+  background: linear-gradient(180deg, #ffffff 0%, #f7faff 100%);
 }
 
 body.app-shell-active .app-sidebar-nav a,
 body.app-shell-active .app-sidebar-link,
 body.app-shell-active .app-sidebar-section a {
-  color: #334155 !important;
+  color: #334155;
 }
 
 body.app-shell-active .app-sidebar-nav a.active,
 body.app-shell-active .app-sidebar-link.active,
 body.app-shell-active .app-sidebar-section a.active {
-  background: #eef4ff !important;
-  color: #1d4ed8 !important;
-  border-color: rgba(59, 130, 246, 0.18) !important;
+  background: #eef4ff;
+  color: #1d4ed8;
+  border-color: rgba(59, 130, 246, 0.18);
 }
 
 /* Global workspace icon system cleanup */
@@ -8979,15 +8979,15 @@ body.app-shell-active .nav-icon,
 body.app-shell-active .app-icon-btn,
 body.app-shell-active .app-profile-toggle,
 body.app-shell-active .app-sidebar-toggle {
-  border-radius: 10px !important;
+  border-radius: 10px;
 }
 
 body.app-shell-active .nav-icon {
   width: 38px !important;
   height: 38px !important;
-  border: 1px solid rgba(37, 99, 235, 0.14) !important;
-  background: linear-gradient(180deg, #ffffff 0%, #eaf2ff 100%) !important;
-  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.05) !important;
+  border: 1px solid rgba(37, 99, 235, 0.14);
+  background: linear-gradient(180deg, #ffffff 0%, #eaf2ff 100%);
+  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.05);
 }
 
 body.app-shell-active .nav-icon::after {
@@ -9002,23 +9002,23 @@ body.app-shell-active .nav-icon svg {
 
 body.app-shell-active .nav-links a:hover .nav-icon,
 body.app-shell-active .nav-links a.active .nav-icon {
-  background: linear-gradient(180deg, #dbeafe 0%, #bfdbfe 100%) !important;
-  border-color: rgba(29, 78, 216, 0.2) !important;
+  background: linear-gradient(180deg, #dbeafe 0%, #bfdbfe 100%);
+  border-color: rgba(29, 78, 216, 0.2);
 }
 
 body.app-shell-active .app-icon-btn,
 body.app-shell-active .app-profile-toggle,
 body.app-shell-active .app-sidebar-toggle {
-  background: linear-gradient(180deg, #ffffff 0%, #eef4ff 100%) !important;
-  border: 1px solid rgba(37, 99, 235, 0.14) !important;
-  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.05) !important;
+  background: linear-gradient(180deg, #ffffff 0%, #eef4ff 100%);
+  border: 1px solid rgba(37, 99, 235, 0.14);
+  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.05);
 }
 
 body.app-shell-active .notif-icon svg,
 body.app-shell-active .app-icon-btn svg,
 body.app-shell-active .app-sidebar-toggle svg {
   stroke: #1d4ed8 !important;
-  color: #1d4ed8 !important;
+  color: #1d4ed8;
 }
 
 body:not(.landing-page) .brand::before,
@@ -9026,7 +9026,7 @@ body[data-page="login"] .auth-brand .brand-mark,
 body[data-page="signup"] .auth-brand .brand-mark,
 body.app-shell-active .app-topbar-brand .brand-mark,
 body.app-shell-active .app-topbar-brand .brand-mark-integrated {
-  border-radius: 10px !important;
+  border-radius: 10px;
 }
 
 /* Global website redesign: square system + unified monochrome icons */
@@ -9048,7 +9048,7 @@ body.app-shell-active .nav-icon,
 body.app-shell-active .app-icon-btn,
 body.app-shell-active .app-profile-toggle,
 body.app-shell-active .app-sidebar-toggle {
-  border-radius: 0 !important;
+  border-radius: 0;
 }
 
 body:not(.landing-page) .panel,
@@ -9058,15 +9058,15 @@ body:not(.landing-page) .website-delivery-box,
 body:not(.landing-page) .payment-method-card,
 body:not(.landing-page) .auth-card,
 body:not(.landing-page) .info-card {
-  background: linear-gradient(180deg, #ffffff 0%, #f6faff 100%) !important;
-  border: 1px solid rgba(148, 163, 184, 0.18) !important;
-  box-shadow: 0 18px 40px rgba(15, 23, 42, 0.06) !important;
+  background: linear-gradient(180deg, #ffffff 0%, #f6faff 100%);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  box-shadow: 0 18px 40px rgba(15, 23, 42, 0.06);
 }
 
 body:not(.landing-page) .btn-dark {
-  background: linear-gradient(135deg, #0f172a 0%, #1d4ed8 100%) !important;
-  color: #ffffff !important;
-  border-color: #0f172a !important;
+  background: linear-gradient(135deg, #0f172a 0%, #1d4ed8 100%);
+  color: #ffffff;
+  border-color: #0f172a;
 }
 
 body:not(.landing-page) .btn-light,
@@ -9074,15 +9074,15 @@ body:not(.landing-page) .nav-cta,
 body.app-shell-active .app-icon-btn,
 body.app-shell-active .app-profile-toggle,
 body.app-shell-active .app-sidebar-toggle {
-  background: #ffffff !important;
-  border-color: rgba(148, 163, 184, 0.18) !important;
+  background: #ffffff;
+  border-color: rgba(148, 163, 184, 0.18);
 }
 
 body.app-shell-active .nav-icon,
 body.app-shell-active .app-icon-btn,
 body.app-shell-active .app-profile-toggle,
 body.app-shell-active .app-sidebar-toggle {
-  box-shadow: 0 10px 22px rgba(15, 23, 42, 0.05) !important;
+  box-shadow: 0 10px 22px rgba(15, 23, 42, 0.05);
 }
 
 body.app-shell-active .nav-icon svg,
@@ -9090,13 +9090,13 @@ body.app-shell-active .app-icon-btn svg,
 body.app-shell-active .notif-icon svg,
 body.app-shell-active .app-sidebar-toggle svg {
   stroke: #0f172a !important;
-  color: #0f172a !important;
+  color: #0f172a;
 }
 
 body.app-shell-active .nav-links a.active .nav-icon,
 body.app-shell-active .nav-links a:hover .nav-icon {
-  background: linear-gradient(180deg, #e8f0ff 0%, #dbeafe 100%) !important;
-  border-color: rgba(29, 78, 216, 0.18) !important;
+  background: linear-gradient(180deg, #e8f0ff 0%, #dbeafe 100%);
+  border-color: rgba(29, 78, 216, 0.18);
 }
 
 /* Final global UI/text color cleanup */
@@ -9139,8 +9139,8 @@ body.app-shell-active .app-icon-btn,
 body.app-shell-active .app-profile-toggle,
 body.app-shell-active .app-sidebar-toggle,
 body.app-shell-active .nav-icon {
-  background: linear-gradient(180deg, #ffffff 0%, #f2f6fb 100%) !important;
-  border-color: rgba(148, 163, 184, 0.22) !important;
+  background: linear-gradient(180deg, #ffffff 0%, #f2f6fb 100%);
+  border-color: rgba(148, 163, 184, 0.22);
 }
 
 body.app-shell-active .nav-icon svg,
@@ -9149,18 +9149,18 @@ body.app-shell-active .notif-icon svg,
 body.app-shell-active .app-sidebar-toggle svg,
 body.app-shell-active .app-profile-toggle svg {
   stroke: #0f172a !important;
-  color: #0f172a !important;
+  color: #0f172a;
 }
 
 body.app-shell-active .nav-links a.active,
 body.app-shell-active .nav-links a:hover {
-  color: #1d4ed8 !important;
+  color: #1d4ed8;
 }
 
 /* Workspace fine-tuning: smaller icons, better contrast, colorful nav system */
 body.app-shell-active .app-topbar-brand {
   gap: 0.58rem !important;
-  font-size: 1rem !important;
+  font-size: 1rem;
 }
 
 body.app-shell-active .app-topbar-brand .brand-mark,
@@ -9199,23 +9199,23 @@ body:not(.landing-page) .summary-card p,
 body:not(.landing-page) td,
 body:not(.landing-page) li,
 body:not(.landing-page) label {
-  color: #5f7392 !important;
+  color: #5f7392;
 }
 
 body.app-shell-active .app-topbar-brand .brand-text,
 body.app-shell-active .app-topbar-brand .brand-text-integrated {
-  font-size: 1.02rem !important;
-  font-weight: 800 !important;
-  color: #0f172a !important;
+  font-size: 1.02rem;
+  font-weight: 800;
+  color: #0f172a;
 }
 
 body.app-shell-active .app-topbar-page {
   margin-left: 0.28rem !important;
   padding-left: 0.72rem !important;
-  border-left: 1px solid rgba(148, 163, 184, 0.28) !important;
-  font-size: 0.9rem !important;
-  font-weight: 700 !important;
-  color: #64748b !important;
+  border-left: 1px solid rgba(148, 163, 184, 0.28);
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #64748b;
 }
 
 body.app-shell-active .app-topbar-brand .brand-text-main,
@@ -9229,29 +9229,29 @@ body:not(.landing-page) .label,
 body:not(.landing-page) th,
 body:not(.landing-page) .brand,
 body:not(.landing-page) .nav-links a {
-  color: #0f172a !important;
+  color: #0f172a;
 }
 
 body:not(.landing-page) .dashboard-beacon-card,
 body:not(.landing-page) .reports-hero-range {
-  background: linear-gradient(135deg, #10233f 0%, #1f4f85 100%) !important;
-  color: #f8fbff !important;
+  background: linear-gradient(135deg, #10233f 0%, #1f4f85 100%);
+  color: #f8fbff;
 }
 
 body:not(.landing-page) .dashboard-beacon-card strong,
 body:not(.landing-page) .dashboard-beacon-card p,
 body:not(.landing-page) .dashboard-beacon-label {
-  color: #f8fbff !important;
+  color: #f8fbff;
 }
 
 body.app-shell-active .nav-icon {
-  background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%) !important;
-  border-width: 1px !important;
+  background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
+  border-width: 1px;
 }
 
 body.app-shell-active .nav-icon[data-kind="dashboard"] {
-  background: linear-gradient(180deg, #eff6ff 0%, #dbeafe 100%) !important;
-  border-color: rgba(37, 99, 235, 0.2) !important;
+  background: linear-gradient(180deg, #eff6ff 0%, #dbeafe 100%);
+  border-color: rgba(37, 99, 235, 0.2);
 }
 
 body.app-shell-active .nav-icon[data-kind="dashboard"] svg {
@@ -9259,8 +9259,8 @@ body.app-shell-active .nav-icon[data-kind="dashboard"] svg {
 }
 
 body.app-shell-active .nav-icon[data-kind="websites"] {
-  background: linear-gradient(180deg, #ecfdf5 0%, #d1fae5 100%) !important;
-  border-color: rgba(16, 185, 129, 0.2) !important;
+  background: linear-gradient(180deg, #ecfdf5 0%, #d1fae5 100%);
+  border-color: rgba(16, 185, 129, 0.2);
 }
 
 body.app-shell-active .nav-icon[data-kind="websites"] svg {
@@ -9268,8 +9268,8 @@ body.app-shell-active .nav-icon[data-kind="websites"] svg {
 }
 
 body.app-shell-active .nav-icon[data-kind="campaigns"] {
-  background: linear-gradient(180deg, #fff7ed 0%, #ffedd5 100%) !important;
-  border-color: rgba(249, 115, 22, 0.2) !important;
+  background: linear-gradient(180deg, #fff7ed 0%, #ffedd5 100%);
+  border-color: rgba(249, 115, 22, 0.2);
 }
 
 body.app-shell-active .nav-icon[data-kind="campaigns"] svg {
@@ -9277,8 +9277,8 @@ body.app-shell-active .nav-icon[data-kind="campaigns"] svg {
 }
 
 body.app-shell-active .nav-icon[data-kind="reports"] {
-  background: linear-gradient(180deg, #eef2ff 0%, #e0e7ff 100%) !important;
-  border-color: rgba(99, 102, 241, 0.2) !important;
+  background: linear-gradient(180deg, #eef2ff 0%, #e0e7ff 100%);
+  border-color: rgba(99, 102, 241, 0.2);
 }
 
 body.app-shell-active .nav-icon[data-kind="reports"] svg {
@@ -9286,8 +9286,8 @@ body.app-shell-active .nav-icon[data-kind="reports"] svg {
 }
 
 body.app-shell-active .nav-icon[data-kind="payments"] {
-  background: linear-gradient(180deg, #effdf6 0%, #dcfce7 100%) !important;
-  border-color: rgba(34, 197, 94, 0.2) !important;
+  background: linear-gradient(180deg, #effdf6 0%, #dcfce7 100%);
+  border-color: rgba(34, 197, 94, 0.2);
 }
 
 body.app-shell-active .nav-icon[data-kind="payments"] svg {
@@ -9295,8 +9295,8 @@ body.app-shell-active .nav-icon[data-kind="payments"] svg {
 }
 
 body.app-shell-active .nav-icon[data-kind="profile"] {
-  background: linear-gradient(180deg, #fdf4ff 0%, #fae8ff 100%) !important;
-  border-color: rgba(217, 70, 239, 0.2) !important;
+  background: linear-gradient(180deg, #fdf4ff 0%, #fae8ff 100%);
+  border-color: rgba(217, 70, 239, 0.2);
 }
 
 body.app-shell-active .nav-icon[data-kind="profile"] svg {
@@ -9304,8 +9304,8 @@ body.app-shell-active .nav-icon[data-kind="profile"] svg {
 }
 
 body.app-shell-active .nav-icon[data-kind="workflows"] {
-  background: linear-gradient(180deg, #ecfeff 0%, #cffafe 100%) !important;
-  border-color: rgba(6, 182, 212, 0.2) !important;
+  background: linear-gradient(180deg, #ecfeff 0%, #cffafe 100%);
+  border-color: rgba(6, 182, 212, 0.2);
 }
 
 body.app-shell-active .nav-icon[data-kind="workflows"] svg {
@@ -9313,8 +9313,8 @@ body.app-shell-active .nav-icon[data-kind="workflows"] svg {
 }
 
 body.app-shell-active .nav-icon[data-kind="errors"] {
-  background: linear-gradient(180deg, #fff1f2 0%, #ffe4e6 100%) !important;
-  border-color: rgba(244, 63, 94, 0.2) !important;
+  background: linear-gradient(180deg, #fff1f2 0%, #ffe4e6 100%);
+  border-color: rgba(244, 63, 94, 0.2);
 }
 
 body.app-shell-active .nav-icon[data-kind="errors"] svg {
@@ -9322,8 +9322,8 @@ body.app-shell-active .nav-icon[data-kind="errors"] svg {
 }
 
 body.app-shell-active .nav-icon[data-kind="policies"] {
-  background: linear-gradient(180deg, #fffbeb 0%, #fef3c7 100%) !important;
-  border-color: rgba(245, 158, 11, 0.2) !important;
+  background: linear-gradient(180deg, #fffbeb 0%, #fef3c7 100%);
+  border-color: rgba(245, 158, 11, 0.2);
 }
 
 body.app-shell-active .nav-icon[data-kind="policies"] svg {
@@ -9435,7 +9435,7 @@ body.app-shell-active .panel,
 body.app-shell-active .summary-card {
   position: relative;
   overflow: hidden;
-  border-radius: 16px !important;
+  border-radius: 16px;
   background:
     radial-gradient(circle at top right, rgba(56, 189, 248, 0.08), transparent 28%),
     radial-gradient(circle at bottom left, rgba(249, 115, 22, 0.08), transparent 24%),
@@ -9578,7 +9578,7 @@ body.app-shell-active .btn {
 }
 
 body.app-shell-active .table-wrap {
-  border-radius: 16px !important;
+  border-radius: 16px;
 }
 
 body.app-shell-active .table-wrap thead th {
@@ -9712,7 +9712,7 @@ body.app-shell-active .rules-list li {
   body.app-shell-active .workspace-toolbar,
   .website-sidecard,
   .workspace-mini-stat {
-    border-radius: 14px !important;
+    border-radius: 14px;
   }
 
   body.app-shell-active .app-topbar-brand .brand-mark {
@@ -9773,7 +9773,7 @@ h6,
 .workspace-page-hero-copy h1,
 .kpi-card strong,
 .insight-card strong {
-  font-family: 'Outfit', sans-serif !important;
+  font-family: 'Outfit', sans-serif;
 }
 
 body:not(.landing-page) .card,
@@ -9799,7 +9799,7 @@ body.app-shell-active .workspace-toolbar,
 body.app-shell-active .table-wrap,
 body.app-shell-active .website-sidecard,
 body.app-shell-active .workspace-mini-stat {
-  border-radius: 10px !important;
+  border-radius: 10px;
 }
 
 body.app-shell-active .app-topbar,
@@ -9818,7 +9818,7 @@ body.app-shell-active .btn,
 body.app-shell-active .check-row,
 body.app-shell-active .notif-panel,
 .profile-panel {
-  border-radius: 8px !important;
+  border-radius: 8px;
 }
 
 body.app-shell-active .site-footer {
@@ -10089,7 +10089,7 @@ body[data-page="publisher-dashboard"].app-shell-active .summary-card {
 }
 
 .quality-badge {
-  border-radius: 999px !important;
+  border-radius: 999px;
   padding: 0.34rem 0.52rem;
   font-size: 0.68rem;
   letter-spacing: 0.08em;
@@ -10213,7 +10213,7 @@ body:not(.landing-page) .date-range .btn,
 body:not(.landing-page) .dashboard-beacon-card,
 body:not(.landing-page) .reports-hero-range,
 body:not(.landing-page) .reports-hero-actions > .muted {
-  border-radius: 6px !important;
+  border-radius: 6px;
 }
 
 body:not(.landing-page) .panel,
@@ -10232,7 +10232,7 @@ body:not(.landing-page) .onboard-step-card,
 body:not(.landing-page) .integration-adtype-item,
 body:not(.landing-page) .action-dropdown,
 body:not(.landing-page) .output {
-  border-radius: 8px !important;
+  border-radius: 8px;
 }
 
 body.app-shell-active .app-topbar,
@@ -10250,7 +10250,7 @@ body.app-shell-active textarea,
 body.app-shell-active .btn,
 body.app-shell-active .notif-panel,
 .profile-panel {
-  border-radius: 6px !important;
+  border-radius: 6px;
 }
 
 body.app-shell-active .panel,
@@ -10260,7 +10260,7 @@ body.app-shell-active .table-wrap,
 body.app-shell-active .website-sidecard,
 body.app-shell-active .workspace-page-hero,
 body.app-shell-active .workspace-mini-stat {
-  border-radius: 8px !important;
+  border-radius: 8px;
 }
 
 body.app-shell-active .workspace-page-hero-copy h1 {
@@ -10323,7 +10323,7 @@ body.app-shell-active .panel h3,
 body.app-shell-active .panel h2,
 body.app-shell-active .panel-head h3,
 body.app-shell-active .summary-card h2 {
-  font-family: 'Outfit', sans-serif !important;
+  font-family: 'Outfit', sans-serif;
   font-weight: 700;
 }
 
@@ -10360,7 +10360,7 @@ body[data-page="signup"] .auth-card,
 body[data-page="login"] .info-card,
 body[data-page="signup"] .info-card {
   padding: 0.82rem !important;
-  border-radius: 8px !important;
+  border-radius: 8px;
 }
 
 body[data-page="login"] .auth-card h1,
@@ -10406,7 +10406,7 @@ body[data-page="signup"] textarea {
   min-height: 38px;
   padding: 0.54rem 0.68rem;
   font-size: 0.82rem;
-  border-radius: 6px !important;
+  border-radius: 6px;
 }
 
 body[data-page="login"] .btn,
@@ -10414,14 +10414,14 @@ body[data-page="signup"] .btn {
   min-height: 38px;
   padding: 0.52rem 0.78rem;
   font-size: 0.78rem;
-  border-radius: 6px !important;
+  border-radius: 6px;
 }
 
 body[data-page="login"] .check-row,
 body[data-page="signup"] .check-row {
   gap: 0.58rem;
   padding: 0.64rem 0.7rem;
-  border-radius: 6px !important;
+  border-radius: 6px;
 }
 
 body[data-page="login"] hr,
@@ -10445,7 +10445,7 @@ body.app-shell-active .notif-toggle.app-icon-btn {
   width: 52px !important;
   min-width: 52px !important;
   height: 52px !important;
-  border-radius: 14px !important;
+  border-radius: 14px;
 }
 
 body.app-shell-active .notif-toggle .notif-icon {
@@ -10485,9 +10485,9 @@ body.app-shell-active .app-topbar-context {
 
 body.app-shell-active .app-topbar-brand {
   gap: 0.46rem !important;
-  font-family: 'Outfit', sans-serif !important;
-  font-size: 0.96rem !important;
-  letter-spacing: -0.02em !important;
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.96rem;
+  letter-spacing: -0.02em;
 }
 
 body.app-shell-active .app-topbar-brand .brand-mark,
@@ -10504,20 +10504,20 @@ body.app-shell-active .app-topbar-brand .brand-mark-integrated img {
 
 body.app-shell-active .app-topbar-brand .brand-text,
 body.app-shell-active .app-topbar-brand .brand-text-integrated {
-  font-family: 'Outfit', sans-serif !important;
-  font-size: 1rem !important;
-  font-weight: 700 !important;
-  color: #0f172a !important;
+  font-family: 'Outfit', sans-serif;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #0f172a;
 }
 
 body.app-shell-active .app-topbar-page {
   margin-left: 0.1rem !important;
   padding-left: 0 !important;
-  border-left: 0 !important;
-  font-family: 'Outfit', sans-serif !important;
-  font-size: 0.86rem !important;
-  font-weight: 600 !important;
-  color: #6b7c93 !important;
+  border-left: 0;
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: #6b7c93;
 }
 
 body.app-shell-active .app-topbar-actions {
@@ -10552,10 +10552,10 @@ body.app-shell-active .nav-icon svg {
 body.app-shell-active .nav-links a,
 body.app-shell-active .app-sidebar-link,
 body.app-shell-active .app-sidebar-section a {
-  font-family: 'Outfit', sans-serif !important;
-  font-size: 0.92rem !important;
-  font-weight: 600 !important;
-  color: #162235 !important;
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: #162235;
 }
 
 body.app-shell-active .site-header .link-btn,
@@ -10571,7 +10571,7 @@ body.app-shell-active .btn,
 body.app-shell-active input,
 body.app-shell-active select,
 body.app-shell-active textarea {
-  border-radius: 0 !important;
+  border-radius: 0;
 }
 
 /* Final global consistency: copy home logo to signin/workspace, compact workspace, fix table colors */
@@ -10579,10 +10579,10 @@ body[data-page="login"] .auth-brand,
 body[data-page="signup"] .auth-brand,
 body.app-shell-active .app-topbar-brand {
   gap: 10px !important;
-  font-family: 'Outfit', sans-serif !important;
-  font-size: 1rem !important;
-  font-weight: 700 !important;
-  letter-spacing: -0.01em !important;
+  font-family: 'Outfit', sans-serif;
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
 }
 
 body[data-page="login"] .auth-brand .brand-mark,
@@ -10592,10 +10592,10 @@ body.app-shell-active .app-topbar-brand .brand-mark-integrated,
 body:not(.landing-page) .brand::before {
   width: 32px !important;
   height: 32px !important;
-  border: 0 !important;
-  border-radius: 0 !important;
-  background: transparent !important;
-  box-shadow: none !important;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 body[data-page="login"] .auth-brand .brand-mark img,
@@ -10616,20 +10616,20 @@ body.app-shell-active .app-topbar-brand .brand-text,
 body.app-shell-active .app-topbar-brand .brand-text-integrated,
 body[data-page="login"] .auth-brand .brand-text-integrated,
 body[data-page="signup"] .auth-brand .brand-text-integrated {
-  font-family: 'Outfit', sans-serif !important;
-  font-size: 1rem !important;
-  font-weight: 700 !important;
-  color: #0f172a !important;
+  font-family: 'Outfit', sans-serif;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #0f172a;
 }
 
 body.app-shell-active .app-topbar-page {
   margin-left: 0.18rem !important;
   padding-left: 0.55rem !important;
-  border-left: 1px solid rgba(148, 163, 184, 0.22) !important;
-  font-family: 'Outfit', sans-serif !important;
-  font-size: 0.84rem !important;
-  font-weight: 600 !important;
-  color: #6b7c93 !important;
+  border-left: 1px solid rgba(148, 163, 184, 0.22);
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: #6b7c93;
 }
 
 body.app-shell-active .app-icon-btn,
@@ -10658,7 +10658,7 @@ body.app-shell-active .nav-icon svg {
 }
 
 body:not(.landing-page) {
-  color: #0f172a !important;
+  color: #0f172a;
 }
 
 body:not(.landing-page) .muted,
@@ -10667,7 +10667,7 @@ body:not(.landing-page) .panel p,
 body:not(.landing-page) td,
 body:not(.landing-page) li,
 body:not(.landing-page) label {
-  color: #5d6f87 !important;
+  color: #5d6f87;
 }
 
 body:not(.landing-page) h1,
@@ -10678,7 +10678,7 @@ body:not(.landing-page) th,
 body:not(.landing-page) .label,
 body:not(.landing-page) .brand,
 body:not(.landing-page) .nav-links a {
-  color: #0f172a !important;
+  color: #0f172a;
 }
 
 body:not(.landing-page) .panel,
@@ -10691,83 +10691,28 @@ body:not(.landing-page) .info-card,
 body:not(.landing-page) table,
 body:not(.landing-page) .table-shell,
 body:not(.landing-page) .table-wrap {
-  background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%) !important;
-  border-color: rgba(148, 163, 184, 0.18) !important;
+  background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
+  border-color: rgba(148, 163, 184, 0.18);
 }
 
 body:not(.landing-page) table {
-  border-collapse: separate !important;
-  border-spacing: 0 !important;
+  border-collapse: separate;
+  border-spacing: 0;
 }
 
 body:not(.landing-page) thead th {
-  background: #f2f6fb !important;
-  color: #334155 !important;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.18) !important;
+  background: #f2f6fb;
+  color: #334155;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.18);
 }
 
 body:not(.landing-page) tbody td {
-  background: #ffffff !important;
-  color: #5d6f87 !important;
-  border-top: 1px solid rgba(148, 163, 184, 0.12) !important;
+  background: #ffffff;
+  color: #5d6f87;
+  border-top: 1px solid rgba(148, 163, 184, 0.12);
 }
 
 /* Final site-wide square system + unified notification icon */
-body .site-header,
-body .app-topbar,
-body .panel,
-body .summary-card,
-body .workspace-page-hero,
-body .dashboard-beacon-card,
-body .website-delivery-box,
-body .payment-method-card,
-body .auth-card,
-body .info-card,
-body .glass-card,
-body .feature-card,
-body .workflow-card,
-body .resource-card,
-body .pricing-card,
-body .stat-card,
-body .testimonial-slider,
-body .testimonial-card,
-body .faq-item,
-body .btn,
-body .nav-cta,
-body .nav-login,
-body .nav-install,
-body .link-btn,
-body input,
-body select,
-body textarea,
-body table,
-body .table-shell,
-body .table-wrap,
-body .logo-marquee,
-body .feature-icon,
-body .insight-dot,
-body .nav-icon,
-body .app-icon-btn,
-body .app-profile-toggle,
-body .app-sidebar-toggle,
-body .notif-toggle.app-icon-btn,
-body .brand::before,
-body .brand-mark,
-body .brand-mark-integrated {
-  border-radius: 0 !important;
-}
-
-body .connection-pill,
-body .summary-pill,
-body .popular-badge,
-body .workflow-step,
-body .faq-icon,
-body .testimonial-dots button,
-body .pill,
-body .status-pill {
-  border-radius: 0 !important;
-}
-
 body.app-shell-active .notif-toggle.app-icon-btn,
 body:not(.landing-page) .notif-toggle.app-icon-btn {
   width: 38px !important;
@@ -10778,9 +10723,9 @@ body:not(.landing-page) .notif-toggle.app-icon-btn {
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
-  background: linear-gradient(180deg, #ffffff 0%, #f3f7fc 100%) !important;
-  border: 1px solid rgba(148, 163, 184, 0.22) !important;
-  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.05) !important;
+  background: linear-gradient(180deg, #ffffff 0%, #f3f7fc 100%);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.05);
 }
 
 body.app-shell-active .notif-toggle .notif-icon,
@@ -10797,7 +10742,7 @@ body:not(.landing-page) .notif-toggle .notif-icon svg {
   width: 18px !important;
   height: 18px !important;
   stroke: #0f172a !important;
-  color: #0f172a !important;
+  color: #0f172a;
 }
 
 body.app-shell-active .notif-toggle .notif-icon .notif-fill,
@@ -10864,87 +10809,3 @@ body[data-page="admin-support-tickets"] .table-wrap th {
   vertical-align: top;
 }
 
- / *   - - -   P R E M I U M   L I G H T   T H E M E   O V E R R I D E S   - - -   * / 
- b o d y [ d a t a - p a g e = ' l o g i n ' ] ,   b o d y [ d a t a - p a g e = ' s i g n u p ' ]   { 
-     b a c k g r o u n d :   # f 8 f a f c   ! i m p o r t a n t ; 
- } 
- . a u t h - l a y o u t   { 
-     d i s p l a y :   g r i d ; 
-     g r i d - t e m p l a t e - c o l u m n s :   m i n m a x ( 0 ,   1 f r )   m i n m a x ( 0 ,   1 f r ) ; 
-     g a p :   3 r e m ; 
-     p a d d i n g :   4 r e m   0   ! i m p o r t a n t ; 
-     m a x - w i d t h :   1 0 0 0 p x ; 
-     m a r g i n :   0   a u t o ; 
- } 
- . a u t h - c a r d ,   . i n f o - c a r d   { 
-     b a c k g r o u n d :   # f f f f f f   ! i m p o r t a n t ; 
-     b o r d e r :   1 p x   s o l i d   # e 2 e 8 f 0   ! i m p o r t a n t ; 
-     b o r d e r - r a d i u s :   1 6 p x   ! i m p o r t a n t ; 
-     p a d d i n g :   3 r e m   ! i m p o r t a n t ; 
-     b o x - s h a d o w :   0   1 0 p x   2 5 p x   - 5 p x   r g b a ( 0 ,   0 ,   0 ,   0 . 0 5 )   ! i m p o r t a n t ; 
- } 
- . a u t h - c a r d : : a f t e r ,   . a u t h - c a r d : : b e f o r e   { 
-     d i s p l a y :   n o n e   ! i m p o r t a n t ; 
- } 
- . a u t h - c a r d   h 1 ,   . i n f o - c a r d   h 2   { 
-     f o n t - f a m i l y :   ' I n t e r ' ,   ' O u t f i t ' ,   s a n s - s e r i f   ! i m p o r t a n t ; 
-     f o n t - s i z e :   2 r e m   ! i m p o r t a n t ; 
-     f o n t - w e i g h t :   7 0 0   ! i m p o r t a n t ; 
-     c o l o r :   # 0 f 1 7 2 a   ! i m p o r t a n t ; 
-     m a r g i n - b o t t o m :   0 . 5 r e m   ! i m p o r t a n t ; 
-     l e t t e r - s p a c i n g :   - 0 . 0 3 e m   ! i m p o r t a n t ; 
- } 
- . a u t h - c a r d   . m u t e d ,   . i n f o - c a r d   p ,   . i n f o - c a r d   u l   l i   { 
-     c o l o r :   # 6 4 7 4 8 b   ! i m p o r t a n t ; 
-     f o n t - s i z e :   0 . 9 5 r e m   ! i m p o r t a n t ; 
-     l i n e - h e i g h t :   1 . 6   ! i m p o r t a n t ; 
- } 
- . f o r m - s t a c k   l a b e l   { 
-     d i s p l a y :   b l o c k ; 
-     f o n t - s i z e :   0 . 8 5 r e m ; 
-     f o n t - w e i g h t :   6 0 0 ; 
-     c o l o r :   # 3 3 4 1 5 5 ; 
-     m a r g i n - b o t t o m :   1 r e m ; 
- } 
- . f o r m - s t a c k   i n p u t [ t y p e = ' t e x t ' ] ,   . f o r m - s t a c k   i n p u t [ t y p e = ' e m a i l ' ] ,   . f o r m - s t a c k   i n p u t [ t y p e = ' p a s s w o r d ' ]   { 
-     w i d t h :   1 0 0 % ; 
-     p a d d i n g :   0 . 7 5 r e m   1 r e m ; 
-     m a r g i n - t o p :   0 . 5 r e m ; 
-     b o r d e r :   1 p x   s o l i d   # c b d 5 e 1 ; 
-     b o r d e r - r a d i u s :   8 p x ; 
-     b a c k g r o u n d :   # f f f f f f ; 
-     c o l o r :   # 0 f 1 7 2 a ; 
-     t r a n s i t i o n :   a l l   0 . 2 s   e a s e ; 
- } 
- . f o r m - s t a c k   i n p u t : f o c u s   { 
-     o u t l i n e :   n o n e ; 
-     b o r d e r - c o l o r :   # 2 5 6 3 e b ; 
-     b o x - s h a d o w :   0   0   0   3 p x   r g b a ( 3 7 ,   9 9 ,   2 3 5 ,   0 . 1 ) ; 
- } 
- . b t n . b t n - d a r k   { 
-     b a c k g r o u n d :   # 0 f 1 7 2 a   ! i m p o r t a n t ; 
-     c o l o r :   # f f f f f f   ! i m p o r t a n t ; 
-     b o r d e r :   n o n e   ! i m p o r t a n t ; 
-     b o r d e r - r a d i u s :   8 p x   ! i m p o r t a n t ; 
-     p a d d i n g :   0 . 8 7 5 r e m   1 . 5 r e m   ! i m p o r t a n t ; 
-     f o n t - w e i g h t :   6 0 0   ! i m p o r t a n t ; 
-     f o n t - s i z e :   0 . 9 5 r e m   ! i m p o r t a n t ; 
-     t r a n s i t i o n :   a l l   0 . 2 s   e a s e   ! i m p o r t a n t ; 
-     b o x - s h a d o w :   0   4 p x   6 p x   - 1 p x   r g b a ( 0 ,   0 ,   0 ,   0 . 1 )   ! i m p o r t a n t ; 
- } 
- . b t n . b t n - d a r k : h o v e r   { 
-     b a c k g r o u n d :   # 1 e 2 9 3 b   ! i m p o r t a n t ; 
-     t r a n s f o r m :   t r a n s l a t e Y ( - 2 p x )   ! i m p o r t a n t ; 
-     b o x - s h a d o w :   0   6 p x   1 2 p x   - 2 p x   r g b a ( 0 ,   0 ,   0 ,   0 . 1 5 )   ! i m p o r t a n t ; 
- } 
- . c h e c k - r o w   { 
-     d i s p l a y :   f l e x ; 
-     a l i g n - i t e m s :   f l e x - s t a r t ; 
-     g a p :   0 . 5 r e m ; 
- } 
- . c h e c k - r o w   i n p u t [ t y p e = ' c h e c k b o x ' ]   { 
-     m a r g i n - t o p :   0 . 2 5 r e m ; 
- } 
- 
- 
- 

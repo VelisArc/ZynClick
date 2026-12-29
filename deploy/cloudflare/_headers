@@ -13,6 +13,15 @@
 /styles.css
   Cache-Control: no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0
 
+/*.css
+  Cache-Control: no-cache, must-revalidate, max-age=0
+
+/workspace-boot.js
+  Cache-Control: no-store, no-cache, must-revalidate, max-age=0
+
+/app-shell-boot.js
+  Cache-Control: no-store, no-cache, must-revalidate, max-age=0
+
 /home.css
   Cache-Control: no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0
 

@@ -8883,6 +8883,7 @@ window.addEventListener('beforeunload',()=>{
 });
 
 function showSessionVerificationError(){
+ window.ZynWorkspaceBoot?.ready();
  const panel=document.createElement('main');
  panel.className='session-verification-error';
  const heading=document.createElement('h1');
@@ -8933,7 +8934,11 @@ async function init(){
    configureProtectedNavigation();
   }
   const shellEligible=PROTECTED_PAGES.has(page);
-  if(shellEligible)setupAppShell();
+  if(shellEligible){
+   setupAppShell();
+   if(!document.body.classList.contains('app-shell-active'))throw new Error('Workspace shell unavailable');
+   window.ZynWorkspaceBoot?.ready();
+  }
   applyUiLanguage();
   setActiveNav();
   setupResponsiveNav();
@@ -8947,5 +8952,5 @@ async function init(){
   clearAppShellPreload();
  }
 }
-init();
+init().catch(()=>window.ZynWorkspaceBoot?.fail());
 

@@ -183,6 +183,8 @@ body.landing-page .hero-section {
   background: var(--p-surface) !important;
   border-bottom: 1px solid var(--p-line);
 }
+body.landing-page .hero-section::before,
+body.landing-page .hero-section::after { display: none !important; }
 body.landing-page .hero-section h1 {
   font-size: clamp(2.35rem, 4.7vw, 4.4rem);
   line-height: 1.07;
@@ -307,6 +309,7 @@ body.landing-page .reveal {
   transition-delay: min(var(--reveal-delay, 0ms), 100ms) !important;
 }
 @media (max-width: 760px) {
+  body.landing-page .container { width: min(calc(100% - 40px), 1240px) !important; margin-inline: auto; }
   body.app-shell-active .app-content { padding: 16px; }
   body.landing-page .hero-section h1 { font-size: clamp(2rem, 8.5vw, 3rem); }
   body .brand .brand-caption { font-size: .6rem; }

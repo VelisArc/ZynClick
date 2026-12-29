@@ -91,3 +91,7 @@ The optional Amplify Compose AI service runs privately under the `ai` profile. S
 The optional AI service stores DeepFM checkpoints in the `ai_weights` volume. Back up this volume with the database and use one writer per checkpoint path. For other deployments set `AI_WEIGHTS_PATH` to a writable persistent file.
 
 Optional AI gRPC binds to loopback by default. Non-local binds require the internal key and both `AI_GRPC_TLS_CERT` and `AI_GRPC_TLS_KEY`. When the key is configured, clients must send it as `x-zynclick-internal-key` gRPC metadata.
+
+User support history uses a user-scoped cursor and returns `next_cursor` when older tickets are available. The settings workspace can load older pages. Attachment links accept HTTP and HTTPS only.
+
+Admin support edits accept `expected_updated_at` from the last read. A conflicting update returns HTTP 409 so reviewers can reload before saving.

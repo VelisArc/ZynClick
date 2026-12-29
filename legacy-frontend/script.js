@@ -636,7 +636,8 @@ function renderSettingsSupportTickets(items){
   const created=esc(formatDate(item?.created_at));
   const reviewed=esc(formatDate(item?.reviewed_at));
   const message=esc(String(item?.message||'').trim());
-  const attachmentUrl=String(item?.attachment_url||'').trim();
+  let attachmentUrl='';
+  try{const url=new URL(String(item?.attachment_url||''),window.location.origin);if(/^https?:$/.test(url.protocol)&&item?.attachment_url)attachmentUrl=url.href;}catch{}
   const attachmentName=esc(String(item?.attachment_name||'Attachment'));
   const attachmentMeta=attachmentUrl?`<a href="${esc(attachmentUrl)}" target="_blank" rel="noopener">Open ${attachmentName}</a> <span class="subtle">(${esc(formatFileSize(item?.attachment_size))})</span>`:'<span class="subtle">No attachment</span>';
   const adminNote=String(item?.admin_note||'').trim();
@@ -7618,7 +7619,7 @@ function renderAdminSupportTickets(items){
   const attachmentCell=attachmentUrl?`<a href="${esc(attachmentUrl)}" target="_blank" rel="noopener">${attachmentName}</a><div class="subtle">${esc(String(item.attachment_kind||'FILE'))} | ${esc(formatFileSize(item.attachment_size))}</div>`:'<span class="subtle">No file</span>';
   const userId=String(item.user?.id||'').trim();
   const viewProfileBtn=userId?`<button class="btn btn-light" type="button" data-action="view-user-profile" data-user-id="${esc(userId)}">View Profile</button>`:'';
-  return `<tr><td><input type="checkbox" data-ticket-select data-id="${id}" aria-label="Select ticket ${id}"></td><td><strong>${subject}</strong><div class="subtle">${category} | ${esc(created)}</div><div class="subtle">${esc(String(item.message||'').trim().slice(0,180)||'-')}</div></td><td>${esc(item.user?.name||'-')}<div class="subtle">${esc(item.user?.email||'-')}</div><div class="subtle">${esc(item.user?.role||'-')}</div></td><td>${pill(status)}<div class="subtle">${priority}</div>${item.due_at?`<div class="subtle">Due: ${esc(formatDate(item.due_at))}</div>`:''}</td><td>${attachmentCell}</td><td>${esc(updated)}${reviewedBy?`<div class="subtle">By ${esc(reviewedBy)}</div>`:''}</td><td><div class="action-column ticket-admin-actions"><select data-ticket-status data-id="${id}">${supportTicketStatusOptions(status)}</select><select data-ticket-priority data-id="${id}">${supportTicketPriorityOptions(priority)}</select><input type="text" data-ticket-note data-id="${id}" maxlength="2000" placeholder="Admin note" value="${esc(item.admin_note||'')}"><div class="action-row">${viewProfileBtn}<button class="btn btn-dark" type="button" data-action="save-support-ticket" data-id="${id}">Save</button><button class="btn btn-light danger-outline" type="button" data-action="delete-support-ticket" data-id="${id}">Delete</button></div></div></td></tr>`;
+  return `<tr><td><input type="checkbox" data-ticket-select data-id="${id}" aria-label="Select ticket ${id}"></td><td><strong>${subject}</strong><div class="subtle">${category} | ${esc(created)}</div><div class="subtle">${esc(String(item.message||'').trim().slice(0,180)||'-')}</div></td><td>${esc(item.user?.name||'-')}<div class="subtle">${esc(item.user?.email||'-')}</div><div class="subtle">${esc(item.user?.role||'-')}</div></td><td>${pill(status)}<div class="subtle">${priority}</div>${item.due_at?`<div class="subtle">Due: ${esc(formatDate(item.due_at))}</div>`:''}</td><td>${attachmentCell}</td><td>${esc(updated)}${reviewedBy?`<div class="subtle">By ${esc(reviewedBy)}</div>`:''}</td><td><div class="action-column ticket-admin-actions"><select data-ticket-status data-id="${id}">${supportTicketStatusOptions(status)}</select><select data-ticket-priority data-id="${id}">${supportTicketPriorityOptions(priority)}</select><input type="text" data-ticket-note data-id="${id}" maxlength="2000" placeholder="Admin note" value="${esc(item.admin_note||'')}"><div class="action-row">${viewProfileBtn}<button class="btn btn-dark" type="button" data-action="save-support-ticket" data-id="${id}" data-updated-at="${esc(item.updated_at||'')}">Save</button><button class="btn btn-light danger-outline" type="button" data-action="delete-support-ticket" data-id="${id}">Delete</button></div></div></td></tr>`;
  }).join('');
  annotateResponsiveTables();
 }
@@ -8494,7 +8495,7 @@ function bindAdminSupportTicketsPage(){
     const statusValue=String(row?.querySelector('[data-ticket-status]')?.value||'OPEN').trim().toUpperCase();
     const priorityValue=String(row?.querySelector('[data-ticket-priority]')?.value||'MEDIUM').trim().toUpperCase();
     const noteValue=String(row?.querySelector('[data-ticket-note]')?.value||'').trim();
-    await request(`/api/admin/support-tickets/${encodeURIComponent(id)}`,{method:'PATCH',body:{status:statusValue,priority:priorityValue,admin_note:noteValue||''}});
+    await request(`/api/admin/support-tickets/${encodeURIComponent(id)}`,{method:'PATCH',body:{status:statusValue,priority:priorityValue,admin_note:noteValue||'',expected_updated_at:actionButton.dataset.updatedAt||undefined}});
     toast('Support ticket updated.');
    }
    if(action==='delete-support-ticket'){
@@ -8750,15 +8751,41 @@ function bindSettingsPage(){
    toast(errMsg(err));
   }
  };
+ const supportHistoryMore=document.getElementById('supportHistoryMore');
+ let supportHistory=[],supportCursor=null,supportGeneration=0;
  const refreshSupportTickets=async(silent=true)=>{
+  const generation=++supportGeneration;
+  supportCursor=null;
+  if(supportHistoryMore){supportHistoryMore.hidden=true;supportHistoryMore.disabled=false;}
   try{
    const data=extractData(await request('/api/support/tickets?limit=24'))||{};
-   renderSettingsSupportTickets(data.tickets||[]);
+   if(generation!==supportGeneration)return;
+   supportHistory=Array.isArray(data.tickets)?data.tickets:[];
+   supportCursor=data.next_cursor||null;
+   renderSettingsSupportTickets(supportHistory);
+   if(supportHistoryMore)supportHistoryMore.hidden=!supportCursor;
   }catch(err){
+   if(generation!==supportGeneration)return;
+   supportHistory=[];
    renderSettingsSupportTickets([]);
    if(!silent)toast(errMsg(err),'error');
   }
  };
+ supportHistoryMore?.addEventListener('click',async()=>{
+  if(!supportCursor||supportHistoryMore.disabled)return;
+  const generation=supportGeneration,cursor=supportCursor;
+  supportHistoryMore.disabled=true;
+  try{
+   const data=extractData(await request('/api/support/tickets?limit=24&cursor='+encodeURIComponent(cursor)))||{};
+   if(generation!==supportGeneration)return;
+   const seen=new Set(supportHistory.map(item=>item.id));
+   supportHistory.push(...(Array.isArray(data.tickets)?data.tickets:[]).filter(item=>!seen.has(item.id)));
+   supportCursor=data.next_cursor||null;
+   renderSettingsSupportTickets(supportHistory);
+   supportHistoryMore.hidden=!supportCursor;
+  }catch(err){if(generation===supportGeneration)toast(errMsg(err),'error');}
+  finally{if(generation===supportGeneration)supportHistoryMore.disabled=false;}
+ });
  request('/api/auth/me').then(r=>{
  const d=extractData(r);
   applySettingsProfile(d);

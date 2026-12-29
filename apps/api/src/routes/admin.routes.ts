@@ -46,6 +46,7 @@ import {
     bulkDeleteSupportTickets,
     listSupportTicketsForAdmin,
     updateSupportTicketByAdmin,
+    SupportTicketConflictError, SupportTicketNotFoundError,
 } from '../services/support-ticket.service';
 import { writeAuditLog } from '../services/audit.service';
 import { apiResponse, getClientIP } from '../utils/helpers';
@@ -131,6 +132,7 @@ const supportTicketUpdateSchema = z.object({
     status: z.nativeEnum(SupportTicketStatus).optional(),
     priority: z.nativeEnum(SupportTicketPriority).optional(),
     admin_note: z.string().trim().min(2).max(2000).optional().or(z.literal('')),
+    expected_updated_at: z.string().datetime({ offset: true }).optional(),
 });
 
 const supportTicketBulkDeleteSchema = z.object({
@@ -239,13 +241,14 @@ export default async function adminRoutes(fastify: FastifyInstance) {
         async (request, reply) => {
             try {
                 const { id } = request.params as z.infer<typeof idParamSchema>;
-                const { status, priority, admin_note } =
+                const { status, priority, admin_note, expected_updated_at } =
                     request.body as z.infer<typeof supportTicketUpdateSchema>;
                 const user = request.user as JWTPayload;
                 const ticket = await updateSupportTicketByAdmin(id, {
                     status,
                     priority,
-                    adminNote: admin_note || null,
+                    adminNote: admin_note,
+                    expectedUpdatedAt: expected_updated_at,
                     reviewedById: user.id,
                 });
                 await writeAuditLog({
@@ -265,6 +268,8 @@ export default async function adminRoutes(fastify: FastifyInstance) {
                 });
                 reply.send(apiResponse(ticket, 'Support ticket updated'));
             } catch (err) {
+                if (err instanceof SupportTicketConflictError) return reply.status(409).send({ success: false, message: err.message });
+                if (err instanceof SupportTicketNotFoundError) return reply.status(404).send({ success: false, message: err.message });
                 const message =
                     err instanceof Error ? err.message : 'Failed to update support ticket';
                 reply.status(500).send({ success: false, message });

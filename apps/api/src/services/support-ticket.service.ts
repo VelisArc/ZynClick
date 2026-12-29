@@ -1,6 +1,7 @@
 import { Prisma, SupportTicketPriority, SupportTicketStatus } from '@prisma/client';
 import prisma from '../lib/prisma';
 import { getPagination } from '../utils/helpers';
+import { decodeTicketHistoryCursor, encodeTicketHistoryCursor } from '../utils/ticket-history-cursor';
 
 type CreateSupportTicketInput = {
     userId: string;
@@ -29,6 +30,7 @@ type UpdateSupportTicketByAdminInput = {
     priority?: SupportTicketPriority;
     adminNote?: string | null;
     reviewedById: string;
+    expectedUpdatedAt?: string;
 };
 
 function normalizeCategory(value: string | null | undefined): string {
@@ -94,13 +96,20 @@ export async function createSupportTicket(input: CreateSupportTicketInput) {
     });
 }
 
-export async function listSupportTicketsForUser(userId: string, limit = 24) {
+export async function listSupportTicketsForUser(userId: string, limit = 24, rawCursor?: string) {
     const safeLimit = Math.max(1, Math.min(100, Math.floor(Number(limit) || 24)));
+    const cursor = rawCursor ? decodeTicketHistoryCursor(rawCursor) : null;
 
     const tickets = await prisma.supportTicket.findMany({
-        where: { user_id: userId },
-        orderBy: [{ created_at: 'desc' }],
-        take: safeLimit,
+        where: {
+            user_id: userId,
+            ...(cursor ? { OR: [
+                { created_at: { lt: cursor.createdAt } },
+                { created_at: cursor.createdAt, id: { lt: cursor.id } },
+            ] } : {}),
+        },
+        orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+        take: safeLimit + 1,
         select: {
             id: true,
             subject: true,
@@ -120,7 +129,10 @@ export async function listSupportTicketsForUser(userId: string, limit = 24) {
         },
     });
 
-    return { tickets, total: tickets.length };
+    const page = tickets.slice(0, safeLimit);
+    const last = page[page.length - 1];
+    return { tickets: page, total: page.length, next_cursor: tickets.length > safeLimit && last
+        ? encodeTicketHistoryCursor(last.created_at, last.id) : null };
 }
 
 export async function listSupportTicketsForAdmin(params?: ListAdminSupportTicketsParams) {
@@ -181,55 +193,46 @@ export async function listSupportTicketsForAdmin(params?: ListAdminSupportTicket
     return { tickets, total, page, limit };
 }
 
+export class SupportTicketConflictError extends Error {}
+export class SupportTicketNotFoundError extends Error {}
+
 export async function updateSupportTicketByAdmin(
     ticketId: string,
     input: UpdateSupportTicketByAdminInput
 ) {
-    const existing = await prisma.supportTicket.findUnique({
-        where: { id: ticketId },
-        select: {
-            id: true,
-            status: true,
-        },
-    });
-
-    if (!existing) {
-        throw new Error('Support ticket not found');
-    }
-
-    const nextStatus = input.status || existing.status;
-    const closedAt =
-        nextStatus === SupportTicketStatus.CLOSED || nextStatus === SupportTicketStatus.RESOLVED
-            ? new Date()
-            : null;
-
-    return prisma.supportTicket.update({
-        where: { id: ticketId },
-        data: {
-            status: nextStatus,
-            priority: input.priority,
-            admin_note: input.adminNote === undefined ? undefined : input.adminNote || null,
-            reviewed_by_id: input.reviewedById,
-            reviewed_at: new Date(),
-            closed_at: closedAt,
-        },
-        include: {
-            user: {
-                select: {
-                    id: true,
-                    name: true,
-                    email: true,
-                    role: true,
-                },
+    return prisma.$transaction(async tx => {
+        const existing = await tx.supportTicket.findUnique({ where: { id: ticketId } });
+        if (!existing) throw new SupportTicketNotFoundError('Support ticket not found');
+        if (input.expectedUpdatedAt && new Date(input.expectedUpdatedAt).getTime() !== existing.updated_at.getTime()) {
+            throw new SupportTicketConflictError('This ticket changed. Reload it before saving.');
+        }
+        const nextStatus = input.status || existing.status;
+        const terminal = nextStatus === SupportTicketStatus.CLOSED || nextStatus === SupportTicketStatus.RESOLVED;
+        const now = new Date();
+        // Ensure the version changes even if two writes land in the same millisecond.
+        const updatedAt = new Date(Math.max(now.getTime(), existing.updated_at.getTime() + 1));
+        const result = await tx.supportTicket.updateMany({
+            where: { id: ticketId, updated_at: existing.updated_at },
+            data: {
+                status: nextStatus, priority: input.priority,
+                admin_note: input.adminNote === undefined ? undefined : input.adminNote || null,
+                reviewed_by_id: input.reviewedById, reviewed_at: now, updated_at: updatedAt,
+                closed_at: terminal ? existing.closed_at || now : null,
             },
-            reviewed_by: {
-                select: {
-                    id: true,
-                    name: true,
-                    email: true,
-                },
+        });
+        if (result.count !== 1) throw new SupportTicketConflictError('This ticket changed. Reload it before saving.');
+        return tx.supportTicket.findUniqueOrThrow({
+            where: { id: ticketId },
+            include: {
+                user: { select: { id: true, name: true, email: true, role: true } },
+                reviewed_by: { select: { id: true, name: true, email: true } },
             },
-        },
+        });
+    }).catch((error: unknown) => {
+        if (error instanceof Error && /ZYNCLICK_CONCURRENT_UPDATE|D1 concurrent update/i.test(error.message)) {
+            throw new SupportTicketConflictError('This ticket changed. Reload it before saving.');
+        }
+        throw error;
     });
 }
 

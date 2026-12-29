@@ -31,6 +31,7 @@ import {
     updateUserProfile,
 } from '../services/auth.service';
 import { apiResponse, getClientIP } from '../utils/helpers';
+import { isPlatformOwnerEmail, promoteVerifiedPlatformOwner } from '../services/platform-owner.service';
 
 const registerSchema = z.object({
     email: z.string().email('Invalid email format'),
@@ -743,7 +744,7 @@ export default async function authRoutes(fastify: FastifyInstance) {
                     ccpa_do_not_sell,
                 } = request.body as z.infer<typeof registerSchema>;
                 const normalizedEmail = normalizeEmail(email);
-                if (isLockedAdminEmail(normalizedEmail)) {
+                if (isLockedAdminEmail(normalizedEmail) || isPlatformOwnerEmail(normalizedEmail)) {
                     reply.status(403).send({
                         success: false,
                         message: 'This email is restricted from signup. Use secure login.',
@@ -852,6 +853,10 @@ export default async function authRoutes(fastify: FastifyInstance) {
                 }
             }
 
+            if (isPlatformOwnerEmail(normalizedEmail) && FIREBASE_AUTH_ENABLED) {
+                preferred_method = 'firebase';
+            }
+
             reply.send(
                 apiResponse(
                     {
@@ -891,6 +896,10 @@ export default async function authRoutes(fastify: FastifyInstance) {
                     return;
                 }
 
+                if (isPlatformOwnerEmail(normalizedEmail)) {
+                    reply.status(403).send({ success: false, message: 'Owner access requires verified Firebase sign-in.' });
+                    return;
+                }
                 const baseUser = await loginUser(email, password, {
                     api_key:
                         String(api_key || '').trim() || String(two_step_code || '').trim() || undefined,
@@ -1069,7 +1078,7 @@ export default async function authRoutes(fastify: FastifyInstance) {
                     return;
                 }
 
-                if (FIREBASE_REQUIRE_EMAIL_VERIFIED && !decoded.email_verified) {
+                if ((FIREBASE_REQUIRE_EMAIL_VERIFIED || isPlatformOwnerEmail(email)) && !decoded.email_verified) {
                     reply.status(403).send({
                         success: false,
                         message: 'Email verification is required in Firebase before login.',
@@ -1079,7 +1088,7 @@ export default async function authRoutes(fastify: FastifyInstance) {
 
                 const preferredName = String(decoded.name || '').trim() || email.split('@')[0];
                 const mappedRole = role === 'ADVERTISER' ? Role.ADVERTISER : Role.PUBLISHER;
-                if (isLockedAdminEmail(email)) {
+                if (!isPlatformOwnerEmail(email) && isLockedAdminEmail(email)) {
                     const lockedUser = await prisma.user.findUnique({
                         where: { email },
                         select: {
@@ -1112,8 +1121,10 @@ export default async function authRoutes(fastify: FastifyInstance) {
                         allowCreate: allow_account_creation,
                     }
                 );
-                const user = await enforceLockedEmailAdminRole(result.user);
-                await assertLoginApiKeyForUserId(user.id, String(api_key || '').trim() || undefined);
+                await assertLoginApiKeyForUserId(result.user.id, String(api_key || '').trim() || undefined);
+                const user = isPlatformOwnerEmail(email)
+                    ? await promoteVerifiedPlatformOwner(result.user, decoded)
+                    : await enforceLockedEmailAdminRole(result.user);
 
                 const token = await signAccessToken({
                     id: user.id,
@@ -1198,6 +1209,16 @@ export default async function authRoutes(fastify: FastifyInstance) {
                     return;
                 }
 
+                if (isPlatformOwnerEmail(email)) {
+                    const linkedOwner = decoded.email_verified && await prisma.user.findFirst({
+                        where: { email, firebase_uid: decoded.uid, is_active: true },
+                        select: { id: true }
+                    });
+                    if (!linkedOwner) {
+                        reply.status(403).send({ success: false, message: 'Verified owner identity required.' });
+                        return;
+                    }
+                }
                 const result = await resetLoginApiKeyWithVerifiedEmail(email);
                 await writeAuditLog({
                     actor: {

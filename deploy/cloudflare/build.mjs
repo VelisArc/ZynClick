@@ -8,6 +8,7 @@ import { publicHomeCss, prepareSharedHtml } from './prepare-shared.mjs';
 import { prepareWorkspaceHtml, versionAssets } from './prepare-workspace.mjs';
 import { annotatePolicyHeadings, cleanWorkspaceDashboard, policyFiles, policyInstructions, prepareHomePolicyDirectory } from './prepare-content.mjs';
 import { preparePresentationHtml, preparePresentationScript } from './prepare-presentation.mjs';
+import { compileDesignSystem, consolidateStyles, consolidateWorkflowPages } from './prepare-design-system.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const source = path.join(root, 'legacy-frontend');
@@ -27,6 +28,7 @@ const policyPages = await Promise.all(policyFiles.map(async file => {
   return { file, title, sections: annotatePolicyHeadings(html).sections, instructions: policyInstructions(html) };
 }));
 const homeCss = await readFile(path.join(source, 'home.css'), 'utf8');
+const design = await compileDesignSystem(source, homeCss);
 const vendor = await readFile(path.join(source, 'assets/vendor/purify.min.js'), 'utf8');
 const script = preparePresentationScript(await readFile(path.join(source, 'script.js'), 'utf8'));
 const bundle = vendor + '\n;\n' + script;
@@ -55,7 +57,7 @@ for (const entry of entries) {
       const prepared = prepareHtml(preparePresentationHtml(shared), api)
         .replace(/<script\b[^>]*src=["'][^"']*\/assets\/vendor\/purify\.min\.js[^"']*["'][^>]*>\s*<\/script>/gi, '')
         .replace(/(src=["']\/?script\.js)(?:\?[^"']*)?(["'])/gi, `$1?v=${bundleVersion}$2`);
-      await writeFile(outputPath, versionAssets(prepared, versions));
+      await writeFile(outputPath, consolidateStyles(versionAssets(prepared, versions), design.version));
     } else {
       await cp(inputPath, outputPath);
     }
@@ -63,6 +65,8 @@ for (const entry of entries) {
     await cp(path.join(source, entry.name), path.join(output, entry.name), { recursive: true });
   }
 }
+await writeFile(path.join(output, 'app.css'), design.css);
+await consolidateWorkflowPages(path.join(output, 'workflows'), design.version);
 await writeFile(path.join(output, 'policy-home.css'), policyHomeCss(homeCss));
 await writeFile(path.join(output, 'public-home.css'), publicHomeCss(homeCss));
 await writeFile(path.join(output, 'script.js'), bundle);

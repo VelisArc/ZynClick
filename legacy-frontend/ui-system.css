@@ -1,0 +1,140 @@
+/* ZynClick UI system
+   Edit this file for shared visual changes. The build emits one app.css. */
+:root {
+  --ui-canvas: #f4f6f8;
+  --ui-surface: #fff;
+  --ui-ink: #1d3045;
+  --ui-muted: #53677a;
+  --ui-line: #dce3e9;
+  --ui-soft: #eef2f5;
+  --ui-primary: #285fa8;
+  --ui-primary-hover: #204e8c;
+  --ui-selected: #eaf1fa;
+  --ui-radius: 12px;
+  --ui-shadow: 0 1px 2px rgb(29 48 69 / .035);
+  --ui-font: Inter, "Segoe UI", system-ui, sans-serif;
+}
+body, body.landing-page, body.app-shell-active {
+  font-family: var(--ui-font) !important;
+  color: var(--ui-ink);
+  background: var(--ui-canvas);
+}
+body :is(h1,h2,h3,h4),
+body.app-shell-active .app-shell .app-content :is(h1,h2,h3,h4),
+body.landing-page .public-content :is(h1,h2,h3,h4) {
+  font-family: var(--ui-font) !important;
+  font-weight: 600 !important;
+  letter-spacing: -.025em;
+  line-height: 1.25;
+  color: var(--ui-ink) !important;
+}
+body :is(.muted,.subtle,.section-lead,.hero-text) { color: var(--ui-muted) !important; }
+body :is(a,button,input,select,textarea):focus-visible {
+  outline: 2px solid var(--ui-primary) !important;
+  outline-offset: 3px;
+}
+body.app-shell-active .app-shell :is(.app-main,.app-content,.app-shell) { background: var(--ui-canvas) !important; }
+body.app-shell-active .app-shell :is(.app-topbar,.app-sidebar) {
+  background: var(--ui-surface) !important;
+  border-color: var(--ui-line) !important;
+  box-shadow: none !important;
+}
+body.app-shell-active .app-shell .app-content {
+  padding: clamp(20px, 2.6vw, 42px) !important;
+  min-width: 0;
+}
+body.app-shell-active .app-sidebar :is(a,button) {
+  font-weight: 500 !important;
+  color: var(--ui-muted);
+  border-radius: 8px !important;
+  box-shadow: none !important;
+}
+body.app-shell-active .app-sidebar :is(a.active,a[aria-current="page"]) {
+  background: var(--ui-selected) !important;
+  color: var(--ui-primary) !important;
+}
+body.app-shell-active .app-sidebar .nav-icon {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  color: inherit !important;
+}
+body.app-shell-active .app-sidebar .app-nav-group-title {
+  font-weight: 600 !important;
+  letter-spacing: .09em;
+}
+body.app-shell-active .app-shell .app-content :is(.panel,.summary-card,.zynclick-premium-card,.workspace-page-hero,.card,.service-card,.form-section,.table-wrap,.workspace-toolbar,.website-sidecard,.payment-method-card,.workflow-card,.info-card),
+body:is([data-page="login"],[data-page="signup"]) :is(.auth-card,.info-card),
+body.landing-page :is(.feature-card,.resource-card,.trust-card,.workflow-card,.glass-card,.stat-card),
+body.landing-page :is(.public-content,.policy-content) :is(.panel,.card,.summary-card) {
+  background: var(--ui-surface) !important;
+  border: 1px solid var(--ui-line) !important;
+  border-radius: var(--ui-radius) !important;
+  box-shadow: var(--ui-shadow) !important;
+  color: var(--ui-ink) !important;
+}
+body.app-shell-active .app-content :is(.summary-card,.zynclick-premium-card) {
+  padding: clamp(16px, 1.6vw, 24px) !important;
+  min-width: 0;
+}
+body.app-shell-active .app-content :is(.summary-card,.zynclick-premium-card) h2 {
+  font-size: clamp(1.15rem, 1.6vw, 1.55rem) !important;
+  font-weight: 600 !important;
+  overflow-wrap: anywhere;
+}
+body.app-shell-active .app-content :is(.panel,.summary-card,.zynclick-premium-card,.card)::before,
+body.app-shell-active .app-content :is(.panel,.summary-card,.zynclick-premium-card,.card)::after {
+  display: none !important;
+}
+body.app-shell-active .app-content .workspace-page-hero {
+  padding: clamp(20px, 2.4vw, 36px) !important;
+  gap: 20px;
+}
+body.app-shell-active .app-content .workspace-page-hero-copy h1 {
+  max-width: 42ch;
+  font-size: clamp(1.55rem, 2.2vw, 2.1rem) !important;
+  font-weight: 600 !important;
+}
+body.app-shell-active .app-content .dashboard-beacon-card {
+  background: var(--ui-soft) !important;
+  border: 0 !important;
+  border-radius: 10px !important;
+  box-shadow: none !important;
+}
+body :is(.label,.eyebrow,.hero-panel-kicker) {
+  font-weight: 600 !important;
+  letter-spacing: .08em;
+  color: var(--ui-muted) !important;
+}
+body :is(.btn,.nav-cta,.app-icon-btn,.app-profile-toggle,.app-sidebar-toggle) {
+  border-radius: 8px !important;
+  font-weight: 600 !important;
+  box-shadow: none !important;
+}
+body :is(.btn-dark,.nav-cta,.btn.btn-primary) {
+  background: var(--ui-primary) !important;
+  border-color: var(--ui-primary) !important;
+  color: #fff !important;
+}
+body :is(.btn-dark,.nav-cta,.btn.btn-primary):hover { background: var(--ui-primary-hover) !important; }
+body :is(.btn-light,.outline-btn) {
+  background: var(--ui-surface) !important;
+  border: 1px solid var(--ui-line) !important;
+  color: var(--ui-ink) !important;
+}
+body :is(input:not([type="checkbox"]):not([type="radio"]),select,textarea) {
+  border-radius: 8px !important;
+  border-color: var(--ui-line) !important;
+}
+body :is(th,td,table) { border-color: var(--ui-line) !important; }
+body th { background: var(--ui-soft) !important; color: var(--ui-muted) !important; }
+body.landing-page .hero-section { background: var(--ui-surface) !important; }
+body.landing-page .hero-section h1 { font-weight: 600 !important; }
+body .brand :is(.brand-text,.brand-text-main,.brand-text-accent,.brand-wordmark) { font-weight: 700 !important; }
+@media (max-width: 760px) {
+  body.app-shell-active .app-shell .app-content { padding: 16px !important; }
+  body.landing-page .container { width: min(calc(100% - 32px), 1240px) !important; margin-inline: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; }
+}

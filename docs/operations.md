@@ -86,7 +86,7 @@ IN_REVIEW tickets. Configure `SUPPORT_TARGET_LOW_MINUTES`,
 2880, 240, and 60 minutes respectively. The queue health and triage APIs
 require an administrator session. Triage cursors expire after 24 hours.
 
-The optional Amplify Compose AI service runs privately under the `ai` profile. Set a shared `AI_INTERNAL_API_KEY` and `AI_ENGINE_URL=http://ai:8100` in the private backend environment, then run Compose with `--profile ai`. The engine requires authenticated access and checks Redis and the API before becoming ready. Keep the AI port private. The default deployment leaves the AI profile disabled. When releasing AI changes, rebuild and restart the AI service explicitly after the API rollout and check its health.
+The optional Amplify Compose AI service runs privately under the `ai` profile. Set a shared `AI_INTERNAL_API_KEY` and `AI_ENGINE_URL=http://ai:8100` in the private backend environment, then run Compose with `--profile ai`. The engine requires authenticated access and checks Redis and the API before becoming ready. Keep the AI port private. The default deployment leaves the AI profile disabled. The release script rebuilds and health-checks an already running AI service, backs up its checkpoint when present, and restores both previous images if rollout fails. Start the optional service explicitly for its first deployment.
 
 The optional AI service stores DeepFM checkpoints in the `ai_weights` volume. Back up this volume with the database and use one writer per checkpoint path. For other deployments set `AI_WEIGHTS_PATH` to a writable persistent file.
 

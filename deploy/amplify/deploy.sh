@@ -10,9 +10,10 @@ backup_dir=${ZYNCLICK_BACKUP_DIR:-"$HOME/zynclick-backups"}
 fail() { echo "Release stopped: $*" >&2; exit 1; }
 compose() { docker compose --env-file "$env_file" -f "$compose_file" "$@"; }
 wait_ready() {
+    service=$1
     count=0
-    while [ "$count" -lt 40 ]; do
-        container=$(compose ps -q api)
+    while [ "$count" -lt 120 ]; do
+        container=$(compose --profile ai ps -q "$service")
         if [ -n "$container" ]; then
             state=$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}missing{{end}}' "$container")
             [ "$state" = healthy ] && return 0
@@ -42,27 +43,59 @@ old_revision=$(docker inspect --format '{{range .Config.Env}}{{println .}}{{end}
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
 rollback_tag="zynclick-amplify-api:rollback-$stamp"
 docker tag "$old_image" "$rollback_tag"
+ai_container=$(compose --profile ai ps -q ai)
+if [ -n "$ai_container" ]; then
+    old_ai_image=$(docker inspect --format '{{.Image}}' "$ai_container")
+    docker tag "$old_ai_image" "zynclick-amplify-ai:rollback-$stamp"
+fi
 compose build api
+if [ -n "$ai_container" ] && ! compose --profile ai build ai; then
+    docker tag "$old_image" zynclick-amplify-api:local
+    docker tag "$old_ai_image" zynclick-amplify-ai:local
+    fail 'AI image build failed'
+fi
 # Refuse schema drift. Apply reviewed migrations separately before retrying.
 if ! compose run --rm --no-deps --entrypoint ./node_modules/.bin/prisma api migrate diff \
     --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --exit-code; then
     docker tag "$old_image" zynclick-amplify-api:local
+    [ -z "$ai_container" ] || docker tag "$old_ai_image" zynclick-amplify-ai:local
     fail 'Schema differs or could not be checked; review migrations before rollout'
 fi
 backup="$backup_dir/database-$stamp-$revision.dump"
 compose exec -T postgres pg_dump -U zynclick -d zynclick -Fc > "$backup.partial" || {
     docker tag "$old_image" zynclick-amplify-api:local
+    [ -z "$ai_container" ] || docker tag "$old_ai_image" zynclick-amplify-ai:local
     fail 'Database backup failed; the partial backup was retained'
 }
 mv "$backup.partial" "$backup"
-if compose up -d --no-deps api && wait_ready; then
+if [ -n "$ai_container" ] && docker exec "$ai_container" test -f /var/lib/zynclick/ai/deepfm.pth; then
+    ai_backup="$backup_dir/deepfm-$stamp-$revision.pth"
+    docker cp "$ai_container:/var/lib/zynclick/ai/deepfm.pth" "$ai_backup.partial" || {
+        docker tag "$old_image" zynclick-amplify-api:local
+        docker tag "$old_ai_image" zynclick-amplify-ai:local
+        fail 'AI checkpoint backup failed; the partial backup was retained'
+    }
+    mv "$ai_backup.partial" "$ai_backup"
+fi
+release_ok=false
+if compose up -d --no-deps api && wait_ready api; then
+    if [ -z "$ai_container" ] || { compose --profile ai up -d --no-deps ai && wait_ready ai; }; then
+        release_ok=true
+    fi
+fi
+if [ "$release_ok" = true ]; then
     echo "Backend ready at $revision. Database backup: $backup"
     exit 0
 fi
-echo 'New API did not become healthy; restoring previous image' >&2
+echo 'Release did not become healthy; restoring previous images' >&2
 docker tag "$old_image" zynclick-amplify-api:local
+[ -z "$ai_container" ] || docker tag "$old_ai_image" zynclick-amplify-ai:local
 export RELEASE_REVISION="$old_revision"
-if compose up -d --no-deps api && wait_ready; then
-    fail 'Previous API restored; inspect release logs before retrying'
+api_restored=false
+ai_restored=false
+if compose up -d --no-deps api && wait_ready api; then api_restored=true; fi
+if [ -z "$ai_container" ] || { compose --profile ai up -d --no-deps ai && wait_ready ai; }; then ai_restored=true; fi
+if [ "$api_restored" = true ] && [ "$ai_restored" = true ]; then
+    fail 'Previous services restored; inspect release logs before retrying'
 fi
 fail "Rollback did not become healthy; retained image $rollback_tag and backup $backup"

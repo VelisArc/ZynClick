@@ -78,6 +78,7 @@ services:
       retries: 20
       start_period: 30s
   ai:
+    image: zynclick-amplify-ai:local
     profiles: ["ai"]
     build:
       context: ../../apps/api/ai-engine

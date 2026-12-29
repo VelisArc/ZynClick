@@ -120,6 +120,29 @@
             </div>
         </section>
 
+        <section id="publisherUnitReport" class="panel reports-data-panel" hidden>
+            <div class="panel-head panel-head-copy">
+                <div><h3>Performance by ad unit</h3></div>
+                <p class="muted">Publisher earnings include impression and click revenue. Archived units remain visible.</p>
+            </div>
+            <div class="table-wrap">
+                <table>
+                    <thead><tr>
+                        <th scope="col">Ad unit</th><th scope="col">Website</th>
+                        <th scope="col">Impressions</th><th scope="col">Clicks</th>
+                        <th scope="col">CTR</th><th scope="col">eCPM</th>
+                        <th scope="col">Earnings</th><th scope="col">Platform fee</th>
+                    </tr></thead>
+                    <tbody id="publisherUnitReportBody"></tbody>
+                </table>
+            </div>
+            <div class="action-row">
+                <button id="publisherUnitReportPrev" class="btn btn-light" type="button">Previous</button>
+                <button id="publisherUnitReportNext" class="btn btn-light" type="button">Next</button>
+                <button id="publisherUnitReportRefresh" class="btn btn-light" type="button">Refresh</button>
+            </div>
+            <p id="publisherUnitReportHint" class="muted" role="status"></p>
+        </section>
         <section class="panel reports-data-panel">
             <div class="panel-head panel-head-copy">
                 <div>

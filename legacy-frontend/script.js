@@ -528,7 +528,8 @@ function errMsg(e){
    }
    if('message' in p)return String(p.message);
   }
-  return String(p);
+  if(typeof p==='string'&&/<(?:!doctype\s+html|html\b|head\b|body\b)/i.test(p))return 'Service temporarily unavailable. Please try again.';
+  return String(p).slice(0,300);
  }
  return e instanceof Error?e.message:String(e);
 }
@@ -752,6 +753,11 @@ async function request(path,opt={}){
   try{
    const res=await fetch(url,{method,headers,body,credentials:'include'});
    const contentType=res.headers.get('content-type')||'';
+   if(contentType.toLowerCase().includes('text/html')&&(String(path).startsWith('/api/')||path==='/health')){
+    const error=new Error('Service temporarily unavailable. Please try again.');
+    error.status=502;
+    throw error;
+   }
    const payload=contentType.includes('application/json')?await res.json():await res.text();
 
    if(res.status===401&&auth){
@@ -7181,8 +7187,67 @@ function bindPaymentsPage(){
  startPageAutoRefresh(()=>refreshPayments({silent:true,reconcile:false}));
 }
 
+function bindPublisherUnitReport(){
+ const panel=document.getElementById('publisherUnitReport');
+ const body=document.getElementById('publisherUnitReportBody');
+ const hint=document.getElementById('publisherUnitReportHint');
+ const prev=document.getElementById('publisherUnitReportPrev');
+ const next=document.getElementById('publisherUnitReportNext');
+ const refresh=document.getElementById('publisherUnitReportRefresh');
+ const range=document.getElementById('dateRangeSelect');
+ if(!panel||!body||normalizeRole(state.user?.role)!=='PUBLISHER')return;
+ panel.hidden=false;
+ let cursors=[null], page=0, nextCursor=null, asOf=null, sequence=0;
+ const load=async()=>{
+  const current=++sequence;
+  const days=Number(range?.value||30);
+  const query=new URLSearchParams({days:String(days),limit:'25'});
+  if(cursors[page])query.set('after',cursors[page]);
+  if(asOf)query.set('as_of',asOf);
+  if(prev)prev.disabled=true;
+  if(next)next.disabled=true;
+  if(hint)hint.textContent='Loading ad-unit performance...';
+  try{
+   const data=extractData(await request('/api/publishers/reports/ad-units?'+query.toString()));
+   if(current!==sequence)return;
+   asOf=data.end;
+   nextCursor=data.next_cursor||null;
+   body.replaceChildren();
+   for(const unit of Array.isArray(data.rows)?data.rows:[]){
+    const row=document.createElement('tr');
+    const values=[
+     String(unit.name||'Unnamed')+(unit.is_archived?' (archived)':''),
+     unit.publisher?.domain||'-',Number(unit.impressions||0).toLocaleString(),
+     Number(unit.clicks||0).toLocaleString(),Number(unit.ctr||0).toFixed(2)+'%',
+     inr(Number(unit.ecpm||0)),inr(Number(unit.revenue||0)),inr(Number(unit.platform_fee||0))
+    ];
+    for(const value of values){const cell=document.createElement('td');cell.textContent=String(value);row.append(cell);}
+    body.append(row);
+   }
+   if(!body.children.length){
+    const row=document.createElement('tr');const cell=document.createElement('td');
+    cell.colSpan=8;cell.className='empty';cell.textContent='No ad units found.';row.append(cell);body.append(row);
+   }
+   if(hint)hint.textContent='Page '+(page+1)+' | UTC reporting window';
+  }catch(err){
+   if(current!==sequence)return;
+   nextCursor=null;body.replaceChildren();
+   if(hint)hint.textContent='Unable to load ad-unit performance. '+errMsg(err);
+  }finally{
+   if(current===sequence){if(prev)prev.disabled=page===0;if(next)next.disabled=!nextCursor;}
+  }
+ };
+ const reset=()=>{cursors=[null];page=0;nextCursor=null;asOf=null;load();};
+ prev?.addEventListener('click',()=>{if(page>0){page--;load();}});
+ next?.addEventListener('click',()=>{if(nextCursor){cursors[page+1]=nextCursor;page++;load();}});
+ refresh?.addEventListener('click',reset);
+ range?.addEventListener('change',reset);
+ reset();
+}
+
 function bindReportsPage(){
  bindCommonLayout();
+ bindPublisherUnitReport();
  const currentRole=normalizeRole(state.user?.role);
  const isAdvertiserReport=currentRole==='ADVERTISER';
  const valueLabel=isAdvertiserReport?'Cost':'Revenue';

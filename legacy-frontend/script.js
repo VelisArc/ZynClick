@@ -528,7 +528,8 @@ function errMsg(e){
    }
    if('message' in p)return String(p.message);
   }
-  return String(p);
+  if(typeof p==='string'&&/<(?:!doctype\s+html|html\b|head\b|body\b)/i.test(p))return 'Service temporarily unavailable. Please try again.';
+  return String(p).slice(0,300);
  }
  return e instanceof Error?e.message:String(e);
 }
@@ -752,6 +753,11 @@ async function request(path,opt={}){
   try{
    const res=await fetch(url,{method,headers,body,credentials:'include'});
    const contentType=res.headers.get('content-type')||'';
+   if(contentType.toLowerCase().includes('text/html')&&(String(path).startsWith('/api/')||path==='/health')){
+    const error=new Error('Service temporarily unavailable. Please try again.');
+    error.status=502;
+    throw error;
+   }
    const payload=contentType.includes('application/json')?await res.json():await res.text();
 
    if(res.status===401&&auth){

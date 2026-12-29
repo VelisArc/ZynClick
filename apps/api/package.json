@@ -16,7 +16,7 @@
         "verify:prod": "npm run typecheck && npm run build",
         "smoke:runtime": "node ../../deploy/runtime-smoke.mjs",
         "verify:runtime": "npm run typecheck && npm run lint && npm run build && npm run smoke:runtime",
-        "test": "tsx --test src/tests/ad_pipeline.test.ts src/tests/helpers.test.ts src/tests/public-web-fetch.test.ts src/tests/operational-integrity.test.ts src/tests/operations.test.ts src/tests/balance-audit.test.ts src/tests/optimizer-work-queue.test.ts src/tests/campaign-pacing.test.ts src/tests/ai-internal.test.ts src/tests/ticket-history.test.ts src/tests/rtb-creative.test.ts src/tests/cashfree-payout.test.ts src/tests/rtb-auth.test.ts src/tests/publisher-compliance-state.test.ts",
+        "test": "tsx --test src/tests/ad_pipeline.test.ts src/tests/helpers.test.ts src/tests/public-web-fetch.test.ts src/tests/operational-integrity.test.ts src/tests/operations.test.ts src/tests/balance-audit.test.ts src/tests/optimizer-work-queue.test.ts src/tests/campaign-pacing.test.ts src/tests/ai-internal.test.ts src/tests/ticket-history.test.ts src/tests/rtb-creative.test.ts src/tests/cashfree-payout.test.ts src/tests/rtb-auth.test.ts src/tests/publisher-compliance-state.test.ts src/tests/upload-storage.test.ts",
         "start": "node ../../deploy/d1/migrate.mjs && node dist/server.js",
         "hooks:install": "git -C .. config core.hooksPath .githooks",
         "db:migrate": "prisma migrate dev",
@@ -29,6 +29,7 @@
         "admin:key": "node scripts/generate-admin-bootstrap-key.mjs"
     },
     "dependencies": {
+        "@aws-sdk/client-s3": "^3.1198.0",
         "@fastify/cookie": "^11.0.2",
         "@fastify/cors": "^10.0.2",
         "@fastify/multipart": "^9.0.3",

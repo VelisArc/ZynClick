@@ -1,5 +1,33 @@
 # API operations
 
+## Shared creative storage
+
+Set `UPLOAD_S3_BUCKET` and `UPLOAD_S3_REGION` to store new uploads in a
+private S3 bucket. The API continues to serve immutable `/uploads/:filename`
+URLs, including byte ranges for video. Existing local files remain readable
+on their original host. Leave the bucket unset for local storage.
+The AWS SDK uses its standard credential chain. Prefer an instance or task role.
+For S3-compatible services, set `UPLOAD_S3_ENDPOINT` and, when required,
+`UPLOAD_S3_PATH_STYLE=true`. Set `UPLOAD_S3_KMS_KEY_ID` to use a KMS key.
+
+Grant the API scoped `s3:GetObject`, `s3:PutObject`, and `s3:DeleteObject`
+permissions for the configured prefix, plus `s3:ListBucket` for bucket
+readiness and paginated cleanup. KMS keys also need appropriate key permissions.
+Keep the bucket private. When configured, bucket reachability is included in
+`/ready`. Apply lifecycle rules carefully so they cannot expire live creatives.
+Reserve the configured prefix exclusively for ZynClick uploads. Cleanup may
+delete unreferenced objects under that prefix after the retention window.
+
+Back up the local uploads directory before migration. Build the API, set
+`UPLOAD_DIR` to the existing directory and configure the bucket and region.
+Run `node deploy/migrate-uploads-to-s3.cjs` for a dry run, then add `--apply`
+to copy. In the backend container the command is
+`node scripts/migrate-uploads-to-s3.cjs --apply` with the same environment.
+The migration skips existing keys and never removes local files. Verify
+representative image and video URLs from every API replica before retiring
+local storage. Cleanup uses the same campaign and support protections for
+both storage backends.
+
 ## Cashfree withdrawal recovery
 
 Withdrawal requests reserve the wallet balance and persist the payout intent

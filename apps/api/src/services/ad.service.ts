@@ -2,6 +2,7 @@ import { budgetPacingMultiplier } from '../utils/campaign-pacing';
 import crypto from 'crypto';
 import { constants as fsConstants } from 'fs';
 import { access } from 'fs/promises';
+import { hasUploadObject, usesObjectStorage } from './upload-storage.service';
 import { basename, resolve, sep } from 'path';
 import {
     AdCategory,
@@ -211,6 +212,14 @@ async function doesLocalUploadExist(filename: string): Promise<boolean> {
         exists = true;
     } catch {
         // Missing local upload file; candidate will be skipped.
+    }
+    if (!exists && usesObjectStorage()) {
+        try {
+            exists = await hasUploadObject(filename);
+        } catch {
+            // Do not cache a storage outage as a missing creative.
+            return false;
+        }
     }
 
     localUploadFileCache.set(filename, {

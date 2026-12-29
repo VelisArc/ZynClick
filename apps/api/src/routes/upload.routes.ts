@@ -1,11 +1,12 @@
 import { randomUUID } from 'crypto';
 import { mkdir, readFile, writeFile } from 'fs/promises';
-import { basename, extname, resolve } from 'path';
+import { basename, extname, resolve, sep } from 'path';
 import { FastifyInstance, FastifyRequest } from 'fastify';
 import sharp from 'sharp';
 import { z } from 'zod';
 import { authenticate, JWTPayload } from '../middleware/auth';
 import { writeAuditLog } from '../services/audit.service';
+import { getUploadObject, putUploadObject, usesObjectStorage } from '../services/upload-storage.service';
 import { apiResponse, getClientIP } from '../utils/helpers';
 
 const MAX_IMAGE_UPLOAD_BYTES = 5 * 1024 * 1024;
@@ -333,10 +334,19 @@ async function handleUpload(
 
         const processed = await processUpload(file.mimetype, payload, options.allowKinds);
 
-        await mkdir(UPLOAD_DIR, { recursive: true });
         const filename = `${Date.now()}-${randomUUID()}.${processed.storedExtension}`;
-        const filePath = resolve(UPLOAD_DIR, filename);
-        await writeFile(filePath, processed.payload);
+        if (usesObjectStorage()) {
+            try {
+                await putUploadObject(filename, processed.payload, processed.normalizedMimeType);
+            } catch (error) {
+                request.log.error({ err: error }, 'Upload object storage failed');
+                reply.status(503).send({ success: false, message: 'Media storage is temporarily unavailable' });
+                return;
+            }
+        } else {
+            await mkdir(UPLOAD_DIR, { recursive: true });
+            await writeFile(resolve(UPLOAD_DIR, filename), processed.payload);
+        }
 
         const url = `${getRequestPublicBaseUrl(request)}/uploads/${filename}`;
         const user = request.user as JWTPayload;
@@ -422,7 +432,7 @@ export default async function uploadRoutes(fastify: FastifyInstance) {
 
         const filename = basename(parsed.data.filename);
         const filePath = resolve(UPLOAD_DIR, filename);
-        if (!filePath.startsWith(UPLOAD_DIR)) {
+        if (!filePath.startsWith(UPLOAD_DIR + sep)) {
             reply.status(400).send({
                 success: false,
                 message: 'Invalid file path',
@@ -431,20 +441,34 @@ export default async function uploadRoutes(fastify: FastifyInstance) {
         }
 
         try {
-            const bytes = await readFile(filePath);
             const extension = extname(filename).replace('.', '').toLowerCase();
             const contentType = EXTENSION_TO_MIME[extension] || 'application/octet-stream';
-
             reply
                 .header('Cache-Control', 'public, max-age=31536000, immutable')
                 .header('Access-Control-Allow-Origin', '*')
                 .header('Cross-Origin-Resource-Policy', 'cross-origin')
-                .header('Content-Type', contentType)
-                .send(bytes);
-        } catch {
-            reply.status(404).send({
+                .header('Content-Type', contentType);
+            if (usesObjectStorage()) {
+                const range = typeof request.headers.range === 'string' &&
+                    /^bytes=\d*-\d*$/.test(request.headers.range) ? request.headers.range : undefined;
+                const object = await getUploadObject(filename, range);
+                if (object) {
+                    reply.code(object.status).header('Accept-Ranges', 'bytes');
+                    if (object.length !== undefined) reply.header('Content-Length', object.length);
+                    if (object.range) reply.header('Content-Range', object.range);
+                    return reply.send(object.body);
+                }
+            }
+            return reply.send(await readFile(filePath));
+        } catch (error) {
+            reply.removeHeader('Cache-Control');
+            const failure = error as { code?: string; $metadata?: { httpStatusCode?: number } };
+            const status = failure.$metadata?.httpStatusCode === 416 ? 416 :
+                failure.code === 'ENOENT' ? 404 : 503;
+            if (status === 503) request.log.error({ err: error }, 'Upload retrieval failed');
+            reply.status(status).send({
                 success: false,
-                message: 'Media file not found',
+                message: status === 404 ? 'Media file not found' : 'Media storage unavailable',
             });
         }
     });

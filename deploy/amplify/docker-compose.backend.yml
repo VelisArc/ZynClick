@@ -97,6 +97,12 @@ services:
       EVENT_SPOOL_MAX_ATTEMPTS: ${EVENT_SPOOL_MAX_ATTEMPTS:-8}
       EVENT_SPOOL_MAX_PENDING: ${EVENT_SPOOL_MAX_PENDING:-2000}
       UPLOAD_DIR: /app/uploads
+      UPLOAD_S3_BUCKET: ${UPLOAD_S3_BUCKET:-}
+      UPLOAD_S3_REGION: ${UPLOAD_S3_REGION:-}
+      UPLOAD_S3_PREFIX: ${UPLOAD_S3_PREFIX:-uploads}
+      UPLOAD_S3_ENDPOINT: ${UPLOAD_S3_ENDPOINT:-}
+      UPLOAD_S3_PATH_STYLE: ${UPLOAD_S3_PATH_STYLE:-false}
+      UPLOAD_S3_KMS_KEY_ID: ${UPLOAD_S3_KMS_KEY_ID:-}
     volumes:
       - uploads:/app/uploads
     restart: unless-stopped

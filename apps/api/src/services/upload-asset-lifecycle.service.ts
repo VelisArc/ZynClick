@@ -2,6 +2,7 @@ import { CampaignStatus } from '@prisma/client';
 import { readdir, lstat, unlink } from 'fs/promises';
 import { resolve, sep } from 'path';
 import prisma from '../lib/prisma';
+import { deleteUploadObject, listUploadObjects, usesObjectStorage } from './upload-storage.service';
 
 const INTERNAL_UPLOAD_ROUTE_PREFIX = '/uploads/';
 const UPLOAD_DIR = process.env.UPLOAD_DIR
@@ -41,6 +42,7 @@ const UPLOAD_CLEANUP_FILE_LIMIT = Math.max(
     25
 );
 let lastScannedFilename = '';
+let objectScanCursor: string | undefined;
 
 type ProtectionReason = 'live_campaign' | 'terminal_campaign_grace' | 'support_attachment';
 
@@ -180,78 +182,61 @@ export async function cleanupInactiveUploadAssets(params?: {
         });
     }
 
-    let filenames: string[];
+    const limit = Math.max(1, Math.min(params?.fileLimit || UPLOAD_CLEANUP_FILE_LIMIT, 10000));
+    const candidates: { filename: string; remote: boolean; modified?: Date; size?: number }[] = [];
+    let errors = 0;
     try {
         const all = (await readdir(UPLOAD_DIR)).sort();
-        const limit = Math.max(1, Math.min(params?.fileLimit || UPLOAD_CLEANUP_FILE_LIMIT, 10000));
-        const next = all.findIndex((name) => name > lastScannedFilename);
+        const next = all.findIndex(name => name > lastScannedFilename);
         const start = next < 0 ? 0 : next;
-        filenames = [...all.slice(start), ...all.slice(0, start)].slice(0, limit);
-        lastScannedFilename = filenames[filenames.length - 1] || '';
-    } catch {
-        return {
-            ran_at: now.toISOString(),
-            upload_dir: UPLOAD_DIR,
-            scanned_files: 0,
-            protected_files: protectedFiles.size,
-            protected_live_campaign_files: Array.from(protectedFiles.values()).filter(
-                (item) => item.reason === 'live_campaign'
-            ).length,
-            protected_terminal_campaign_files: Array.from(protectedFiles.values()).filter(
-                (item) => item.reason === 'terminal_campaign_grace'
-            ).length,
-            protected_support_files: Array.from(protectedFiles.values()).filter(
-                (item) => item.reason === 'support_attachment'
-            ).length,
-            skipped_recent_orphans: 0,
-            deleted_files: 0,
-            deleted_bytes: 0,
-            errors: 0,
-        };
+        const names = [...all.slice(start), ...all.slice(0, start)].slice(0, limit);
+        lastScannedFilename = names[names.length - 1] || '';
+        candidates.push(...names.map(filename => ({ filename, remote: false })));
+    } catch (error) {
+        if ((error as { code?: string }).code !== 'ENOENT') errors++;
     }
-
+    if (usesObjectStorage()) {
+        try {
+            const page = await listUploadObjects(objectScanCursor, limit);
+            objectScanCursor = page.next;
+            candidates.push(...page.items.map(item => ({ ...item, remote: true })));
+        } catch { errors++; }
+    }
     let deletedFiles = 0;
     let deletedBytes = 0;
     let skippedRecentOrphans = 0;
-    let errors = 0;
-
-    for (const filename of filenames) {
+    for (const candidate of candidates) {
+        const { filename, remote } = candidate;
         const target = resolve(UPLOAD_DIR, filename);
-        const normalizedUploadDir = `${UPLOAD_DIR}${sep}`;
-        if (target !== UPLOAD_DIR && !target.startsWith(normalizedUploadDir)) {
-            continue;
-        }
-
+        if (!remote && !target.startsWith(UPLOAD_DIR + sep)) continue;
         try {
-            const fileStats = await lstat(target);
-            if (!fileStats.isFile()) {
-                continue;
-            }
-
             const protection = protectedFiles.get(filename);
-            if (protection && protection.until > nowMs) {
-                continue;
+            if (protection && protection.until > nowMs) continue;
+            let modified = candidate.modified;
+            let size = candidate.size;
+            if (!remote) {
+                const stats = await lstat(target);
+                if (!stats.isFile()) continue;
+                modified = stats.mtime;
+                size = stats.size;
             }
-
-            const ageMs = Math.max(0, nowMs - fileStats.mtime.getTime());
+            if (!modified) continue;
+            const ageMs = Math.max(0, nowMs - modified.getTime());
             if (!protection && ageMs < ORPHAN_UPLOAD_RETENTION_MS) {
-                skippedRecentOrphans += 1;
+                skippedRecentOrphans++;
                 continue;
             }
-
-            await unlink(target);
-            deletedFiles += 1;
-            deletedBytes += fileStats.size;
-        } catch {
-            errors += 1;
-        }
+            if (remote) await deleteUploadObject(filename);
+            else await unlink(target);
+            deletedFiles++;
+            deletedBytes += size || 0;
+        } catch { errors++; }
     }
-
     const protectedEntries = Array.from(protectedFiles.values());
     return {
         ran_at: now.toISOString(),
         upload_dir: UPLOAD_DIR,
-        scanned_files: filenames.length,
+        scanned_files: candidates.length,
         protected_files: protectedFiles.size,
         protected_live_campaign_files: protectedEntries.filter((item) => item.reason === 'live_campaign')
             .length,

@@ -28,6 +28,7 @@ COPY --from=builder /app/apps/api/prisma ./prisma
 COPY --from=builder /app/apps/api/proto ./proto
 COPY --from=builder /app/apps/api/package.json ./package.json
 COPY --from=builder /app/apps/api/scripts ./scripts
+COPY deploy/migrate-uploads-to-s3.cjs ./scripts/migrate-uploads-to-s3.cjs
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/packages/types ./packages/types
 

@@ -107,3 +107,8 @@ password reset. An existing non-admin or inactive account requires explicit
 administrative resolution. Remove the bootstrap password and email from .env
 after successful creation and recreate the API container to remove them from
 its environment. Keep the account credentials in your secret manager.
+
+The optional ADMIN_BOOTSTRAP_KEY enables the first-admin API endpoint.
+It accepts only an unused email before any administrator exists and returns
+a recovery key once. Remove the key from the private environment after use.
+Existing accounts cannot be promoted through this endpoint.

@@ -26,7 +26,7 @@ import {
     registerUser,
     rotateLoginApiKey,
     setApiKeyTwoStep,
-    upsertAdminUser,
+    bootstrapFirstAdmin,
     updateCompliancePreferences,
     updateUserProfile,
 } from '../services/auth.service';
@@ -680,7 +680,7 @@ export default async function authRoutes(fastify: FastifyInstance) {
                     return;
                 }
 
-                const { user } = await upsertAdminUser(email, password, name);
+                const { user, recovery_api_key } = await bootstrapFirstAdmin(email, password, name);
                 const token = await signAccessToken({
                     id: user.id,
                     email: user.email,
@@ -708,6 +708,7 @@ export default async function authRoutes(fastify: FastifyInstance) {
                         {
                             user,
                             token,
+                            recovery_api_key,
                         },
                         'Admin account ready'
                     )

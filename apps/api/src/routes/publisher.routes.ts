@@ -10,6 +10,7 @@ import { isCategoryAllowedForPlatform } from '../constants/ads';
 import { JWTPayload, requirePublisher } from '../middleware/auth';
 import { validateBody, validateParams, validateQuery } from '../middleware/validate';
 import { writeAuditLog } from '../services/audit.service';
+import { getPublisherUnitReport } from '../services/publisher-unit-report.service';
 import {
     CURRENT_TERMS_VERSION,
     createAdUnit,
@@ -177,6 +178,13 @@ function getRequestOrigin(request: FastifyRequest): string | undefined {
     const safeProtocol = protocol === 'https' ? 'https' : 'http';
     return `${safeProtocol}://${host}`.replace(/\/$/, '');
 }
+
+const publisherUnitReportQuery = z.object({
+    days: z.coerce.number().int().min(1).max(365).default(30),
+    limit: z.coerce.number().int().min(1).max(100).default(25),
+    after: z.string().trim().min(1).max(128).optional(),
+    as_of: z.string().datetime().optional(),
+});
 
 export default async function publisherRoutes(fastify: FastifyInstance) {
     fastify.post(
@@ -829,6 +837,20 @@ export default async function publisherRoutes(fastify: FastifyInstance) {
                 const message = err instanceof Error ? err.message : 'Failed to load earnings';
                 reply.status(500).send({ success: false, message });
             }
+        }
+    );
+
+    fastify.get(
+        '/api/publishers/reports/ad-units',
+        { preHandler: [requirePublisher, validateQuery(publisherUnitReportQuery)] },
+        async (request, reply) => {
+            const user = request.user as JWTPayload;
+            const { days, limit, after, as_of } = request.query as z.infer<typeof publisherUnitReportQuery>;
+            const end = as_of ? new Date(as_of) : new Date();
+            if (end.getTime() > Date.now()) {
+                return reply.status(400).send({ success: false, message: "as_of cannot be in the future" });
+            }
+            return reply.send(apiResponse(await getPublisherUnitReport(user.id, days, limit, after, end)));
         }
     );
 

@@ -107,3 +107,12 @@ The endpoint is read-only and does not pause or settle campaigns.
 User support history uses a user-scoped cursor and returns `next_cursor` when older tickets are available. The settings workspace can load older pages. Attachment links accept HTTP and HTTPS only.
 
 Admin support edits accept `expected_updated_at` from the last read. A conflicting update returns HTTP 409 so reviewers can reload before saving.
+
+## Publisher ad-unit reporting
+
+The Reports workspace provides an owner-scoped ad-unit breakdown, including
+archived units. `GET /api/publishers/reports/ad-units` accepts `days` (1–365),
+`limit` (1–100), and the returned `after` cursor. Pass the first response's
+`end` as `as_of` on subsequent pages to retain the same UTC reporting window.
+Earnings and platform fees include both impression and click transactions.
+Clicks without an ad-unit association cannot be attributed to this breakdown.

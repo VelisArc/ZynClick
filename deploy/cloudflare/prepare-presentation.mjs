@@ -15,7 +15,7 @@ export function preparePresentationHtml(html) {
     .replace(/(<div class="workspace-boot-brand">)\s*<strong>ZynClick Network<\/strong>/gi, '$1<strong>ZynClick</strong>')
     .replace(/<div class="workspace-boot-progress" aria-hidden="true"><\/div>/gi,
       '<div class="workspace-boot-progress" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none" focusable="false"><circle class="boot-orbit-outer" cx="24" cy="24" r="19"/><circle class="boot-orbit-inner" cx="24" cy="24" r="12"/></svg></div>')
-    .replace(/\/zynclick-mark\.png(?:\?[^"'\s<>]*)?/gi, '/assets/brand/wordmark.png')
-    .replace(/\/zynclick-mark\.svg(?:\?[^"'\s<>]*)?/gi, '/assets/brand/wordmark.svg')
+    .replace(/\/?zynclick-mark\.png(?:\?[^"'\s<>]*)?/gi, '/assets/brand/wordmark.png')
+    .replace(/\/?zynclick-mark\.svg(?:\?[^"'\s<>]*)?/gi, '/assets/brand/wordmark.svg')
     .replace(/<\/head>/i, '<link rel="stylesheet" href="/presentation.css">\n</head>');
 }

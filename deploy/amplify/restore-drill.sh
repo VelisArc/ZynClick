@@ -27,7 +27,7 @@ container=$(docker run -d --rm --pull=never --network none \
     -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine)
 ready=false
 for attempt in $(seq 1 60); do
-    if docker exec "$container" pg_isready -U postgres >/dev/null 2>&1; then ready=true; break; fi
+    if docker exec "$container" pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1; then ready=true; break; fi
     sleep 2
 done
 [ "$ready" = true ] || fail 'Temporary PostgreSQL did not start'

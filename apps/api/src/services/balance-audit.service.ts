@@ -1,6 +1,7 @@
 import { PaymentStatus, PaymentType } from '@prisma/client';
 import prisma from '../lib/prisma';
 import { getLedgerEffectForTransaction, verifyLedgerMetadata } from './payment-ledger.service';
+export { verifyLedgerMetadata };
 
 const PAGE_SIZE = 500;
 const DEFAULT_LIMIT = 20000;

@@ -13,7 +13,7 @@ test('production build contains the proxy, bundled sanitizer and shared styles',
     const dest = path.join(temp, 'deploy', 'cloudflare');
     mkdirSync(dest, { recursive: true });
     cpSync(path.join(root, 'legacy-frontend'), path.join(temp, 'legacy-frontend'), { recursive: true });
-    for (const name of ['build.mjs','prepare-html.mjs','prepare-policy.mjs','prepare-shared.mjs','api-proxy.mjs','_headers']) {
+    for (const name of ['build.mjs','prepare-html.mjs','prepare-policy.mjs','prepare-shared.mjs','prepare-workspace.mjs','api-proxy.mjs','_headers']) {
       cpSync(path.join(root, 'deploy', 'cloudflare', name), path.join(dest, name));
     }
     execFileSync(process.execPath, [path.join(dest, 'build.mjs')], {
@@ -34,6 +34,11 @@ test('production build contains the proxy, bundled sanitizer and shared styles',
     assert.match(read('features.html'), /landingHeader/);
     assert.match(read('privacy-policy.html'), /policy-home\.css/);
     assert.match(read('publisher-dashboard.html'), /workspace-theme\.css/);
+    assert.match(read('publisher-dashboard.html'), /class="workspace-pending"/);
+    assert.match(read('publisher-dashboard.html'), /workspace-theme\.css\?v=[a-f0-9]{12}/);
+    assert.match(read('publisher-dashboard.html'), /workspace-boot\.js\?v=[a-f0-9]{12}/);
+    assert.match(read('_headers'), /\/publisher-dashboard\n  Cache-Control: no-store/);
+    assert.doesNotMatch(read('index.html'), /class="workspace-pending"/);
   } finally {
     if (path.dirname(temp) === tmpdir() && path.basename(temp).startsWith('zynclick-build-test-')) {
       rmSync(temp, { recursive: true, force: true });

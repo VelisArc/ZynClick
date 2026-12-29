@@ -14,6 +14,7 @@ import {
     createCampaign,
     getAdvertiserReport,
     getAdvertiserCampaigns,
+    getAdvertiserCampaignPacing,
     getCampaignById,
     settleCampaign,
     updateCampaign,
@@ -396,6 +397,20 @@ export default async function campaignRoutes(fastify: FastifyInstance) {
                 const message = err instanceof Error ? err.message : 'Failed to load advertiser report';
                 reply.status(500).send({ success: false, message });
             }
+        }
+    );
+
+    fastify.get(
+        '/api/campaigns/:id/pacing',
+        { preHandler: [requireAdvertiser, validateParams(idParamSchema)] },
+        async (request, reply) => {
+            const user = request.user as JWTPayload;
+            const { id } = request.params as z.infer<typeof idParamSchema>;
+            const pacing = await getAdvertiserCampaignPacing(id, user.id);
+            if (!pacing) {
+                return reply.status(404).send({ success: false, message: 'Campaign not found' });
+            }
+            return reply.send(apiResponse(pacing));
         }
     );
 

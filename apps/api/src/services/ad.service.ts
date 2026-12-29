@@ -1,3 +1,4 @@
+import { budgetPacingMultiplier } from '../utils/campaign-pacing';
 import crypto from 'crypto';
 import { constants as fsConstants } from 'fs';
 import { access } from 'fs/promises';
@@ -2272,16 +2273,6 @@ function bidPressureMemoryMultiplier(
     return clampScore(1 + (multiplier - 1) * sampleConfidence, 0.82, 1.22);
 }
 
-function campaignLifecycleProgress(campaign: CachedCampaign, now: Date): number | null {
-    const startTime = campaign.start_date ? new Date(campaign.start_date).getTime() : Number.NaN;
-    const endTime = campaign.end_date ? new Date(campaign.end_date).getTime() : Number.NaN;
-    if (!Number.isFinite(startTime) || !Number.isFinite(endTime) || endTime <= startTime) {
-        return null;
-    }
-
-    return clampScore((now.getTime() - startTime) / Math.max(endTime - startTime, 1), 0, 1);
-}
-
 function categoryRelevanceMultiplier(
     campaign: CachedCampaign,
     adUnitCategory: AdCategory,
@@ -2324,40 +2315,6 @@ function contextualIntentMultiplier(params: {
     const intentWeight = 0.22 + clampScore(params.historyStrength, 0, 1) * 0.36;
     const multiplier = 1 + maxSignal * intentWeight;
     return clampScore(multiplier, 0.85, 1.78);
-}
-
-function budgetPacingMultiplier(campaign: CachedCampaign): number {
-    const budget = Math.max(Number(campaign.budget || 0), 0);
-    const spent = Math.max(Number(campaign.spent || 0), 0);
-    if (budget <= 0) {
-        return 0.7;
-    }
-
-    const remainingRatio = clampScore((budget - spent) / budget, 0, 1);
-    const spentRatio = clampScore(spent / budget, 0, 1.4);
-    let pacing = 0.68 + Math.sqrt(remainingRatio) * 0.42;
-    const lifecycleProgress = campaignLifecycleProgress(campaign, new Date());
-    if (lifecycleProgress !== null) {
-        const paceGap = spentRatio - lifecycleProgress;
-        if (paceGap > 0) {
-            pacing *= clampScore(1 - paceGap * 0.72, 0.45, 1.02);
-        } else {
-            pacing *= clampScore(1 + Math.min(Math.abs(paceGap) * 0.34, 0.16), 0.92, 1.16);
-        }
-
-        if (lifecycleProgress > 0.92 && spentRatio < lifecycleProgress * 0.72) {
-            pacing *= 1.06;
-        }
-    }
-
-    if (remainingRatio < 0.08) {
-        pacing *= 0.82;
-    }
-    if (remainingRatio < 0.02) {
-        pacing *= 0.68;
-    }
-
-    return clampScore(pacing, 0.38, 1.22);
 }
 
 function creativeQualityMultiplier(

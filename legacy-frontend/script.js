@@ -2917,6 +2917,59 @@ function campaignPolicyReason(c){
 }
 function getAdUnitsTableBody(){const explicit=document.getElementById('adUnitsTableBody');if(explicit)return explicit;const hasAdUnitControls=Boolean(document.getElementById('adUnitPlatformFilter')||document.getElementById('adUnitCategoryFilter')||document.getElementById('adUnitStatusFilter')||document.getElementById('loadAdUnitsBtn'));if(!hasAdUnitControls)return null;return document.getElementById('campaignsTableBody');}
 function renderAdUnits(){const body=getAdUnitsTableBody();if(!body)return;const platform=String(document.getElementById('adUnitPlatformFilter')?.value||'ALL');const cat=String(document.getElementById('adUnitCategoryFilter')?.value||'ALL');const st=String(document.getElementById('adUnitStatusFilter')?.value||'ALL');const list=state.adUnits.filter(x=>{const unitPlatform=normalizePlatform(x.platform||'WEB');const unitCategory=String(x.category||'GENERAL');const s=x.is_active?'ACTIVE':'INACTIVE';if(platform!=='ALL'&&unitPlatform!==platform)return false;if(cat!=='ALL'&&unitCategory!==cat)return false;if(st!=='ALL'&&s!==st)return false;return true;});if(!list.length){body.innerHTML=DOMPurify.sanitize('<tr><td colspan="12" class="empty">No ad units found.</td></tr>');annotateResponsiveTables();return;}body.innerHTML=DOMPurify.sanitize(list.map(x=>{const code=ensureHttpsSnippet(String(x.code_snippet||'').trim());const codeReady=Boolean(code);const slotLabel=String(x.placement||'default').trim()||'default';const ruleLabel=formatDeliveryRuleName(x);return `<tr><td>${esc(ruleLabel)}<div class="subtle">Live slot: ${esc(slotLabel)} | ${codeReady?'Secure ad code ready':'Ad code pending'}</div></td><td>${esc(normalizePlatform(x.platform||'WEB'))}</td><td>${esc(toCategoryLabel(x.category||'GENERAL'))}</td><td>${esc(x.placement||'-')}</td><td>${esc(x.size)}</td><td>${esc(x.ads_per_page||1)}</td><td>${esc(toCreativePreferenceLabel(x.creative_preference||'BOTH'))}</td><td>${esc(formatAdUnitWindow(x))}</td><td>${pill(x.is_active?'ACTIVE':'INACTIVE')}</td><td>${esc(x._count?.impressions||0)}</td><td>${esc(formatDate(x.created_at))}</td><td><button class="btn btn-light" type="button" data-action="copy-snippet" data-id="${esc(x.id)}"${codeReady?'':' disabled'}>${codeReady?'Copy Live Ad Code':'Code Pending'}</button></td></tr>`;}).join(''));annotateResponsiveTables();}
+/** Display the same pacing inputs used by the live auction. */
+function showCampaignPacing(snapshot){
+ const dialog=document.createElement('dialog');
+ dialog.className='campaign-pacing-dialog';
+ dialog.setAttribute('aria-labelledby','campaignPacingTitle');
+ const heading=document.createElement('h2');
+ heading.id='campaignPacingTitle';
+ heading.textContent='Campaign pacing';
+ const intro=document.createElement('p');
+ intro.textContent='Live auction pacing snapshot. Linear schedule comparisons are informational.';
+ const list=document.createElement('dl');
+ const percent=(v)=>v==null?'Unavailable':String((Number(v)*100).toFixed(1))+'%';
+ const rows=[
+  ['Status',String(snapshot.status||'Unknown')],
+  ['Budget remaining',inr(Number(snapshot.remaining_budget||0))],
+  ['Budget spent',percent(snapshot.spent_ratio)],
+  ['Schedule elapsed',percent(snapshot.lifecycle_progress)],
+  ['Pace difference',snapshot.pace_gap==null?'Unavailable':String((Number(snapshot.pace_gap)*100).toFixed(1))+' percentage points'],
+  ['Auction pacing multiplier',String(Number(snapshot.auction_pacing_multiplier||0).toFixed(3))+'×'],
+  ['As of',new Date(String(snapshot.as_of||'')).toLocaleString()],
+ ];
+ for(const [label,value] of rows){
+  const term=document.createElement('dt'); term.textContent=label;
+  const detail=document.createElement('dd'); detail.textContent=value;
+  list.append(term,detail);
+ }
+ const descriptions={
+  DELIVERY_INACTIVE:'Delivery is inactive.',
+  BEFORE_START:'The campaign start time has not arrived.',
+  AFTER_END:'The campaign end time has passed.',
+  BUDGET_EXHAUSTED:'The available budget is exhausted.',
+  LOW_REMAINING_BUDGET:'Less than 8% of the budget remains.',
+  AHEAD_OF_LINEAR_PACE:'Spend is ahead of the linear schedule.',
+  BEHIND_LINEAR_PACE:'Spend is behind the linear schedule.',
+ };
+ const signals=document.createElement('ul');
+ for(const signal of Array.isArray(snapshot.signals)?snapshot.signals:[]){
+  const item=document.createElement('li');
+  item.textContent=descriptions[signal]||String(signal);
+  signals.append(item);
+ }
+ if(!signals.children.length){
+  const item=document.createElement('li'); item.textContent='No pacing signals at this time.'; signals.append(item);
+ }
+ const close=document.createElement('button');
+ close.type='button'; close.className='btn btn-light'; close.textContent='Close';
+ close.addEventListener('click',()=>dialog.close());
+ dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+ dialog.append(heading,intro,list,signals,close);
+ document.body.append(dialog);
+ dialog.showModal();
+}
+
 function renderCampaigns(){
  const body=document.getElementById('campaignsTableBody');
  const statusFilter=String(document.getElementById('campaignStatusFilter')?.value||'LIVE').toUpperCase();
@@ -2976,7 +3029,8 @@ function renderCampaigns(){
   const variantPreviewBtn=['ACTIVE','PENDING','PAUSED','DRAFT'].includes(status)?`<button class="btn btn-light" type="button" data-action="preview-campaign-variants" data-id="${esc(c.id)}">Variant Lab</button>`:'';
   const variantLaunchBtn=['ACTIVE','PENDING','PAUSED','DRAFT'].includes(status)?`<button class="btn btn-light" type="button" data-action="launch-campaign-variants" data-id="${esc(c.id)}">Launch A/B Pack</button>`:'';
   const settleBtn=(status==='ACTIVE'||status==='PAUSED')&&remaining>0?`<button class="btn btn-light" type="button" data-action="stop-settle-campaign" data-id="${esc(c.id)}">Stop & Settle</button>`:'';
-  const actionMarkup=[variantPreviewBtn,variantLaunchBtn,settleBtn].filter(Boolean).join('');
+  const pacingBtn=`<button class="btn btn-light" type="button" data-action="campaign-pacing" data-id="${esc(c.id)}">Pacing</button>`;
+  const actionMarkup=[pacingBtn,variantPreviewBtn,variantLaunchBtn,settleBtn].filter(Boolean).join('');
   const emptyActions=!actionMarkup?'<span class="subtle">No actions</span>':'';
   return `<tr><td>${esc(c.title)}<div class="subtle">${esc(creativeMeta.formatLabel)} | Access: ${esc(creativeMeta.accessLabel)} | ${esc(c.ad_size||creativeMeta.size||'-')}</div></td><td>${esc(normalizePlatform(c.platform||'WEB'))}</td><td>${esc(toCategoryLabel(c.category||'GENERAL'))}</td><td>${inr(budget)}</td><td>${inr(spent)}</td><td>${inr(remaining)}</td><td>${esc(impressions.toLocaleString())}</td><td>${pill(c.status||'DRAFT')}${note?`<div class="subtle campaign-status-note">${esc(note)}</div>`:''}</td><td>${esc(campaignDateRange(c))}</td><td><div class="action-row">${actionMarkup}${emptyActions}</div></td></tr>`;
  }).join('');
@@ -6732,6 +6786,14 @@ document.getElementById('loadCampaignsBtn')?.addEventListener('click',async()=>{
   const action=String(button.dataset.action||'').trim();
   if(!id||!action)return;
   try{
+   if(action==='campaign-pacing'){
+    button.disabled=true;
+    try{
+     const snapshot=extractData(await request(`/api/campaigns/${encodeURIComponent(id)}/pacing`));
+     showCampaignPacing(snapshot);
+    }finally{button.disabled=false;}
+    return;
+   }
    if(action==='pause-campaign'){
     await request(`/api/campaigns/${encodeURIComponent(id)}`,{method:'PATCH',body:{status:'PAUSED'}});
     await loadCampaigns();
@@ -8910,6 +8972,7 @@ window.addEventListener('beforeunload',()=>{
 });
 
 function showSessionVerificationError(){
+ window.ZynWorkspaceBoot?.ready();
  const panel=document.createElement('main');
  panel.className='session-verification-error';
  const heading=document.createElement('h1');
@@ -8960,7 +9023,11 @@ async function init(){
    configureProtectedNavigation();
   }
   const shellEligible=PROTECTED_PAGES.has(page);
-  if(shellEligible)setupAppShell();
+  if(shellEligible){
+   setupAppShell();
+   if(!document.body.classList.contains('app-shell-active'))throw new Error('Workspace shell unavailable');
+   window.ZynWorkspaceBoot?.ready();
+  }
   applyUiLanguage();
   setActiveNav();
   setupResponsiveNav();
@@ -8974,5 +9041,5 @@ async function init(){
   clearAppShellPreload();
  }
 }
-init();
+init().catch(()=>window.ZynWorkspaceBoot?.fail());
 

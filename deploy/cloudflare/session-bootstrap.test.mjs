@@ -5,7 +5,7 @@ import vm from 'node:vm';
 
 const source = readFileSync(new URL('../../legacy-frontend/script.js', import.meta.url), 'utf8');
 const start = source.indexOf('async function init(){');
-const end = source.indexOf('\ninit();', start);
+const end = source.indexOf('\ninit()', start);
 assert.ok(start >= 0 && end > start);
 const initSource = source.slice(start, end) + '\ninit();';
 
@@ -15,7 +15,8 @@ async function runBootstrap(result) {
   const context = {
     page: 'publisher-dashboard', PROTECTED_PAGES: new Set(['publisher-dashboard']),
     STORAGE_KEYS: { user: 'user' }, localStorage: { getItem: () => 'cached' },
-    document: { documentElement: { dataset: {} }, title: 'Dashboard' }, state,
+    document: { documentElement: { dataset: {} }, body: { classList: { contains: () => true } }, title: 'Dashboard' },
+    window: { ZynWorkspaceBoot: { ready: () => {} } }, state,
     request: async (path, options) => {
       events.push(['request', path, options.auth]);
       if (result instanceof Error) throw result;

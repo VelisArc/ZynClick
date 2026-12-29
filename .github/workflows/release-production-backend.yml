@@ -1,0 +1,54 @@
+name: Release production backend
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zynclick-production-backend
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 45
+    steps:
+      - name: Release the selected main revision
+        shell: bash
+        env:
+          DEPLOY_HOST: ${{ vars.PRODUCTION_SSH_HOST }}
+          DEPLOY_USER: ${{ vars.PRODUCTION_SSH_USER }}
+          DEPLOY_REPO_DIR: ${{ vars.PRODUCTION_REPO_DIR }}
+          DEPLOY_KEY: ${{ secrets.PRODUCTION_SSH_PRIVATE_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.PRODUCTION_SSH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == "refs/heads/main" ]] || { echo "Select main for production."; exit 1; }
+          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]] || { echo "Invalid revision."; exit 1; }
+          [[ "$DEPLOY_HOST" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]] || { echo "Invalid deployment host."; exit 1; }
+          [[ "$DEPLOY_USER" =~ ^[A-Za-z_][A-Za-z0-9_-]*$ ]] || { echo "Invalid deployment user."; exit 1; }
+          [[ "$DEPLOY_REPO_DIR" =~ ^/[A-Za-z0-9_./-]+$ && "$DEPLOY_REPO_DIR" != *..* ]] || { echo "Invalid repository path."; exit 1; }
+          [[ -n "$DEPLOY_KEY" && -n "$DEPLOY_KNOWN_HOSTS" ]] || { echo "Deployment credentials are missing."; exit 1; }
+          umask 077
+          ssh_dir=$(mktemp -d)
+          trap 'rm -f "$ssh_dir/key" "$ssh_dir/known_hosts"; rmdir "$ssh_dir"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" > "$ssh_dir/key"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+          ssh -i "$ssh_dir/key" -o BatchMode=yes -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$ssh_dir/known_hosts" \
+            "$DEPLOY_USER@$DEPLOY_HOST" "sh -s -- '$DEPLOY_REPO_DIR' '$GITHUB_SHA'" <<'REMOTE'
+          set -eu
+          repo=$1
+          revision=$2
+          cd "$repo"
+          [ "$(git symbolic-ref --short HEAD)" = main ] || { echo "Host checkout must be on main."; exit 1; }
+          [ -z "$(git status --porcelain --untracked-files=no)" ] || { echo "Host checkout has tracked changes."; exit 1; }
+          git fetch origin main
+          [ "$(git rev-parse origin/main)" = "$revision" ] || { echo "Main changed; dispatch the latest revision."; exit 1; }
+          git merge --ff-only origin/main
+          [ "$(git rev-parse HEAD)" = "$revision" ] || { echo "Host revision does not match."; exit 1; }
+          sh deploy/amplify/deploy.sh
+          REMOTE
